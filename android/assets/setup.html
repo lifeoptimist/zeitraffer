@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dresden Live</title>
+    <style>
+      @font-face {
+        font-family: 'Barlow';
+        font-weight: 400;
+        src: url('fonts/barlow-latin-400-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Barlow';
+        font-weight: 500;
+        src: url('fonts/barlow-latin-500-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Barlow';
+        font-weight: 600;
+        src: url('fonts/barlow-latin-600-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Barlow';
+        font-weight: 700;
+        src: url('fonts/barlow-latin-700-normal.woff2') format('woff2');
+      }
+      :root {
+        --bg: #f3f3f0;
+        --surface: #ffffff;
+        --surface-2: #f4f4f2;
+        --hairline: #e4e4e1;
+        --ink: #111214;
+        --ink-2: #474c53;
+        --ink-3: #6f747b;
+        --ok: #0f7a3a;
+        --late: #c0241a;
+        --yellow: #ffd500;
+        color-scheme: light;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #121417;
+          --surface: #1a1d21;
+          --surface-2: #22252a;
+          --hairline: #2a2d33;
+          --ink: #f2f3f4;
+          --ink-2: #c1c5ca;
+          --ink-3: #8d939a;
+          --ok: #4cc77a;
+          --late: #ff7b70;
+          color-scheme: dark;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Barlow', system-ui, sans-serif;
+        font-size: 16px;
+        line-height: 1.4;
+        -webkit-font-smoothing: antialiased;
+        -webkit-tap-highlight-color: transparent;
+      }
+      main {
+        max-width: 440px;
+        margin: 0 auto;
+        padding: 40px 20px 32px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 36px;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+      }
+      .brand span {
+        font-size: 20px;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.15;
+        font-weight: 700;
+        margin: 0 0 10px;
+        letter-spacing: -0.01em;
+      }
+      p {
+        margin: 0;
+      }
+      .lead {
+        color: var(--ink-2);
+        font-size: 17px;
+      }
+      label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        margin: 28px 0 8px;
+      }
+      input {
+        width: 100%;
+        height: 52px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+        font-size: 17px;
+        font-weight: 500;
+        outline: none;
+      }
+      input:focus {
+        border-color: var(--ink);
+        box-shadow: 0 0 0 1px var(--ink);
+      }
+      input::placeholder {
+        color: var(--ink-3);
+        font-weight: 400;
+      }
+      .status {
+        min-height: 22px;
+        margin-top: 10px;
+        font-size: 15px;
+        color: var(--ink-3);
+      }
+      .status.ok {
+        color: var(--ok);
+      }
+      .status.err {
+        color: var(--late);
+      }
+      button {
+        font: inherit;
+        cursor: pointer;
+      }
+      .primary,
+      .secondary {
+        width: 100%;
+        height: 52px;
+        border-radius: 10px;
+        font-size: 17px;
+        font-weight: 600;
+        margin-top: 12px;
+        transition: opacity 120ms;
+      }
+      .primary {
+        border: 0;
+        background: var(--ink);
+        color: var(--bg);
+      }
+      .primary:disabled {
+        opacity: 0.5;
+      }
+      .secondary {
+        border: 1px solid var(--hairline);
+        background: var(--surface);
+        color: var(--ink);
+      }
+      .primary:active,
+      .secondary:active {
+        opacity: 0.8;
+      }
+      .help {
+        margin-top: 36px;
+        padding-top: 20px;
+        border-top: 1px solid var(--hairline);
+        color: var(--ink-3);
+        font-size: 15px;
+      }
+      .help strong {
+        color: var(--ink-2);
+        font-weight: 600;
+      }
+      .help ol {
+        margin: 8px 0 0;
+        padding-left: 20px;
+      }
+      .help li {
+        margin: 4px 0;
+      }
+      code {
+        font-family: ui-monospace, 'Roboto Mono', monospace;
+        font-size: 14px;
+        background: var(--surface-2);
+        padding: 1px 5px;
+        border-radius: 4px;
+        color: var(--ink-2);
+      }
+      .error-mark {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--surface);
+        color: var(--late);
+        margin-bottom: 18px;
+        box-shadow: 0 0 0 1px var(--hairline);
+      }
+      .server {
+        margin-top: 14px;
+        font-size: 15px;
+        color: var(--ink-3);
+        word-break: break-all;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="icon.png" alt="" />
+        <span>Dresden Live</span>
+      </div>
+
+      <section id="error" hidden>
+        <div class="error-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 7v6M12 16.5v.5" />
+            <circle cx="12" cy="12" r="9" />
+          </svg>
+        </div>
+        <h1>Keine Verbindung</h1>
+        <p class="lead" id="error-msg"></p>
+        <p class="server" id="error-server"></p>
+        <button class="primary" id="retry" type="button">Erneut versuchen</button>
+        <button class="secondary" id="change" type="button">Server ändern</button>
+      </section>
+
+      <section id="setup" hidden>
+        <h1>Server verbinden</h1>
+        <p class="lead">
+          Die App zeigt die Live-Daten deines eigenen Dresden-Live-Servers. Gib dessen Adresse ein.
+        </p>
+        <form id="form" novalidate>
+          <label for="server">Server-Adresse</label>
+          <input
+            id="server"
+            type="url"
+            inputmode="url"
+            autocomplete="url"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="192.168.178.20:8787"
+            enterkeyhint="go"
+          />
+          <p class="status" id="status" role="status" aria-live="polite"></p>
+          <button class="primary" id="connect" type="submit">Verbinden</button>
+        </form>
+
+        <div class="help">
+          <strong>Server starten</strong>
+          <ol>
+            <li>Auf einem Rechner im selben WLAN <code>docker compose up</code> im Projektordner ausführen.</li>
+            <li>Die IP-Adresse des Rechners mit Port <code>8787</code> eingeben, zum Beispiel <code>192.168.178.20:8787</code>.</li>
+          </ol>
+          <p style="margin-top: 10px">Ein Server im Internet funktioniert genauso, dann mit <code>https://</code>.</p>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        var app = window.DresdenLiveApp;
+        var q = new URLSearchParams(location.search);
+        var mode = q.get('mode') || 'setup';
+        var server = q.get('server') || '';
+        var $ = function (id) {
+          return document.getElementById(id);
+        };
+
+        function showSetup() {
+          $('error').hidden = true;
+          $('setup').hidden = false;
+          $('server').value = server.replace(/^http:\/\//, '');
+        }
+
+        if (mode === 'error') {
+          $('error').hidden = false;
+          $('error-msg').textContent = q.get('msg') || 'Der Server ist nicht erreichbar.';
+          $('error-server').textContent = server;
+          $('retry').onclick = function () {
+            $('retry').disabled = true;
+            $('retry').textContent = 'Verbinde …';
+            app && app.retry();
+          };
+          $('change').onclick = showSetup;
+        } else {
+          showSetup();
+        }
+
+        var pending = null;
+        window.dlTestResult = function (r) {
+          var st = $('status');
+          $('connect').disabled = false;
+          $('connect').textContent = 'Verbinden';
+          if (!r.ok) {
+            st.className = 'status err';
+            st.textContent = r.message || 'Keine Verbindung.';
+            return;
+          }
+          st.className = 'status ok';
+          st.textContent = r.schedule
+            ? 'Verbunden' + (r.version ? ' · Fahrplan ' + r.version.replace(/^Stand /, 'Stand ') : '')
+            : 'Verbunden · Fahrplan wird noch vorbereitet';
+          pending = r.url;
+          setTimeout(function () {
+            app && app.save(pending);
+          }, 600);
+        };
+
+        $('form').onsubmit = function (e) {
+          e.preventDefault();
+          var v = $('server').value.trim();
+          var st = $('status');
+          if (!v) {
+            st.className = 'status err';
+            st.textContent = 'Bitte eine Adresse eingeben.';
+            return;
+          }
+          st.className = 'status';
+          st.textContent = 'Prüfe Verbindung …';
+          $('connect').disabled = true;
+          $('connect').textContent = 'Verbinde …';
+          if (app) app.test(v);
+          else
+            window.dlTestResult({ ok: false, message: 'Nur in der App verfügbar.' });
+        };
+      })();
+    </script>
+  </body>
+</html>

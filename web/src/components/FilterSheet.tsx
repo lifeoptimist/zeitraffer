@@ -1,6 +1,7 @@
 import type { LineInfo, LiveStatus, Mode } from '@dl/shared';
 import { ago } from '../format';
 import { DEFAULT_FILTERS, type Filters } from '../hooks/prefs';
+import { nativeApp } from '../native';
 import { Icon, LineBadge } from './common';
 
 interface Props {
@@ -189,6 +190,17 @@ export function FilterSheet({
                 : (status.realtime.message ?? 'nicht verfügbar')}
             </li>
           </ul>
+        ) : null}
+        {nativeApp ? (
+          <div className="switch-row server-row">
+            <span>
+              <strong>Server</strong>
+              <span className="muted block">{nativeApp.getServer()}</span>
+            </span>
+            <button type="button" className="btn" onClick={() => nativeApp?.changeServer()}>
+              Ändern
+            </button>
+          </div>
         ) : null}
         <p className="about">
           Privates Projekt, nicht von DVB oder VVO. Angaben ohne Gewähr. Fahrplan: DELFI e.V. /

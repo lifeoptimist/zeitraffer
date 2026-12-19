@@ -19,6 +19,7 @@ import {
   useWide,
 } from './hooks/prefs';
 import { liveStore } from './live/store';
+import { nativeApp } from './native';
 import { type MapHandle, MapView } from './map/MapView';
 
 type Selection =
@@ -90,6 +91,18 @@ export function App() {
   }, []);
   useEffect(() => liveStore.setTlms(tlms), [tlms]);
 
+  // Im Hintergrund keine Live-Daten laden (spart Akku und Datenvolumen)
+  const tlmsRef = useRef(tlms);
+  tlmsRef.current = tlms;
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) liveStore.disconnect();
+      else liveStore.resume(tlmsRef.current);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
   useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 4500);
@@ -145,6 +158,26 @@ export function App() {
   }, []);
 
   const locate = () => {
+    // In der Android-App kommt der Standort nativ (WebView erlaubt ihn sonst nur über https)
+    if (nativeApp?.startLocation) {
+      let first = true;
+      window.dlNativeLocation = (lon, lat) => {
+        setUserPos([lon, lat]);
+        if (first) mapRef.current?.flyTo(lon, lat, 15);
+        first = false;
+      };
+      window.dlNativeLocationError = (code) =>
+        setToast(
+          code === 'denied'
+            ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Einstellungen freigeben.'
+            : code === 'off'
+              ? 'Der Standort ist auf dem Gerät ausgeschaltet.'
+              : 'Standort konnte nicht ermittelt werden.',
+        );
+      if (userPos) mapRef.current?.flyTo(userPos[0], userPos[1], 15);
+      nativeApp.startLocation();
+      return;
+    }
     if (!('geolocation' in navigator)) {
       setToast('Standort wird von diesem Browser nicht unterstützt.');
       return;
@@ -165,7 +198,7 @@ export function App() {
       (err) =>
         setToast(
           err.code === err.PERMISSION_DENIED
-            ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Browser-Einstellungen freigeben.'
+            ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Einstellungen freigeben.'
             : 'Standort konnte nicht ermittelt werden.',
         ),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
@@ -178,6 +211,24 @@ export function App() {
     },
     [],
   );
+
+  // Zurück-Taste der Android-App: erst Sheet schließen, dann Hervorhebung aufheben
+  useEffect(() => {
+    window.dlHandleBack = () => {
+      if (selection) {
+        close();
+        return true;
+      }
+      if (highlight) {
+        setHighlight(null);
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      window.dlHandleBack = undefined;
+    };
+  }, [selection, highlight, close]);
 
   const sheetOpen = selection !== null;
   const selectedStop = selection?.kind === 'stop' ? stopMap.get(selection.id) : undefined;

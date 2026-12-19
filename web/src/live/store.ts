@@ -105,6 +105,12 @@ export class LiveStore {
     if (on !== this.tlms) this.connect(on);
   }
 
+  /** Nach Pause (App im Hintergrund) neu verbinden, ohne Fehlermeldung zu zeigen */
+  resume(tlms: boolean): void {
+    this.set({ connection: 'connecting' });
+    this.connect(tlms);
+  }
+
   disconnect(): void {
     this.es?.close();
     this.es = null;

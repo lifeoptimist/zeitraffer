@@ -1480,3 +1480,7 @@ input[role='switch']:checked::after {
 .app.sheet-is-open:not(.wide) .live-pill {
   opacity: 0;
 }
+.server-row {
+  cursor: default;
+  margin-top: 8px;
+}

@@ -58,6 +58,34 @@ docker compose up --build
 Danach läuft alles unter <http://localhost:8787>. Der Server liefert auch das Frontend aus. Die
 Fahrplandaten liegen im Volume `dresden-live-data` und überleben Neustarts.
 
+### Android-App
+
+Die App unter `android/` ist eine schlanke Hülle (ein WebView, ca. 150 KB) um die Oberfläche des
+eigenen Servers. Der Server bleibt nötig: Der Echtzeit-Feed ist deutschlandweit etwa 15 MB groß
+und wird alle 30 s abgerufen, das kann ein Handy nicht selbst leisten.
+
+1. Server starten, z. B. mit `docker compose up` auf einem Rechner im selben WLAN.
+2. APK installieren (Installation aus unbekannten Quellen erlauben).
+3. Beim ersten Start die Adresse eingeben, z. B. `192.168.178.20:8787`. Die App prüft die
+   Verbindung, bevor sie die Adresse speichert. Ändern lässt sie sich später unter
+   „Ansicht → Server“.
+
+Was die App zusätzlich zur Webseite macht: Standort nativ (WebViews erlauben die Standort-API
+sonst nur über https), Zurück-Taste schließt zuerst das offene Sheet, Statusleiste passend zu
+Hell/Dunkel, Live-Verbindung im Hintergrund getrennt, Adaptive Icon inkl. Themen-Icon.
+
+Bauen ohne Gradle und ohne Android Studio, nur mit den Kommandozeilenwerkzeugen:
+
+```bash
+sudo apt install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange zip default-jdk
+android/build.sh            # → dist/dresden-live.apk
+node scripts/gen-android-icons.mjs   # Icons neu rendern (nur nach Änderung am Logo)
+```
+
+Beim ersten Bauen erzeugt das Skript einen Signaturschlüssel in `android/keystore/`. Er ist per
+`.gitignore` vom Repository ausgeschlossen. Für Updates denselben Schlüssel behalten, sonst muss
+die App vor der Installation einer neuen Version deinstalliert werden.
+
 ### Produktion ohne Docker
 
 ```bash
