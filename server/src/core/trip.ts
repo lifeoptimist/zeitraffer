@@ -141,6 +141,7 @@ export function propagateDelays(
 
   let ui = 0;
   let current: number | null = null; // fortgeschriebene Verspätung
+  let lastK = -1; // letzter Halt mit eigener Meldung
   const first = ups[0]!;
   const firstIdx = indexOf.get(first.seq) ?? -1;
   const firstDelay = delayOf(first, firstIdx, 'arr') ?? delayOf(first, firstIdx, 'dep');
@@ -165,15 +166,37 @@ export function propagateDelays(
       out.known[k] = 1;
       if (u.skipped) out.skipped[k] = 1;
       current = d;
+      lastK = k;
       ui++;
     } else {
-      const v = current ?? firstDelay ?? 0;
+      let v = current ?? firstDelay ?? 0;
+      // Hinter der letzten Meldung: Verspätung wird mit der Zeit kleiner
+      if (lastK >= 0 && current !== null) {
+        v = extrapolateDelay(current, sched.arr[k]! - sched.dep[lastK]!, k - lastK);
+      }
       out.arr[k] = v;
       out.dep[k] = v;
       out.known[k] = current !== null || firstDelay !== null ? 1 : 0;
     }
   }
   return out;
+}
+
+/** Anteil der Fahrzeit, um den sich eine Verspätung abbauen lässt (Fahrzeitreserve) */
+export const RECOVERY = 0.04;
+
+/**
+ * Schätzt die Verspätung an einem späteren Halt, für den der Feed nichts meldet:
+ * Verspätungen werden mit der Fahrzeitreserve langsam kleiner, Frühfahrten an
+ * den folgenden Halten durch Warten ausgeglichen (halbiert je Halt).
+ *
+ * @param delay   zuletzt gemeldete Verspätung (s)
+ * @param elapsed Fahrplanzeit seit diesem Halt (s)
+ * @param stops   Anzahl Halte seit diesem Halt
+ */
+export function extrapolateDelay(delay: number, elapsed: number, stops: number): number {
+  if (delay < 0) return Math.round(delay * Math.pow(0.5, stops));
+  return Math.max(0, Math.round(delay - RECOVERY * Math.max(0, elapsed)));
 }
 
 /**
@@ -212,7 +235,50 @@ export const PRE_DEPARTURE = 180;
 /** Wie lange nach Ankunft an der Endhaltestelle es noch gezeigt wird (s) */
 export const POST_ARRIVAL = 30;
 
-/** Sanfte Anfahr-/Bremskurve, die trotzdem nie stehen bleibt. */
+/** Anfahr- und Bremsbeschleunigung (m/s²) je Verkehrsmittel */
+export interface Motion {
+  acc: number;
+  dec: number;
+}
+export const MOTION = {
+  tram: { acc: 1.0, dec: 1.1 },
+  bus: { acc: 1.1, dec: 1.2 },
+  sbahn: { acc: 0.7, dec: 0.8 },
+} as const satisfies Record<string, Motion>;
+const DEFAULT_MOTION: Motion = MOTION.tram;
+
+/**
+ * Zurückgelegter Weg nach `t` Sekunden in einem Abschnitt der Länge `d` (m),
+ * der `T` Sekunden dauert: Anfahren mit konstanter Beschleunigung, gleichmäßig
+ * fahren, Bremsen bis zum Halt (Trapezprofil). Reicht die Zeit dafür nicht,
+ * wird die Beschleunigung so erhöht, dass ein Dreieckprofil passt.
+ */
+export function travelled(t: number, T: number, d: number, m: Motion = DEFAULT_MOTION): number {
+  if (T <= 0 || d <= 0) return d;
+  const x = Math.max(0, Math.min(T, t));
+  const c = 1 / (2 * m.acc) + 1 / (2 * m.dec);
+  const disc = T * T - 4 * c * d;
+  let v: number;
+  let a = m.acc;
+  let b = m.dec;
+  if (disc >= 0) {
+    v = (T - Math.sqrt(disc)) / (2 * c);
+  } else {
+    // zu wenig Zeit: Dreieck mit gleichem Verhältnis von Anfahren zu Bremsen
+    v = (2 * d) / T;
+    const k = v / T;
+    a = (k * (m.acc + m.dec)) / m.dec;
+    b = (k * (m.acc + m.dec)) / m.acc;
+  }
+  const t1 = v / a;
+  const t2 = T - v / b;
+  if (x <= t1) return 0.5 * a * x * x;
+  if (x <= t2) return 0.5 * v * t1 + v * (x - t1);
+  const r = T - x;
+  return Math.max(0, Math.min(d, d - 0.5 * b * r * r));
+}
+
+/** Frühere Glättungskurve (Anteil 0…1), für Fälle ohne Distanz */
 export function ease(f: number): number {
   const c = Math.max(0, Math.min(1, f));
   return 0.5 * c + 0.5 * (c * c * (3 - 2 * c));
@@ -226,6 +292,7 @@ export function positionAt(
   t: number,
   times: EffectiveTimes,
   dist: ArrayLike<number>,
+  motion?: Motion,
 ): TripPosition | null {
   const n = times.arr.length;
   if (n === 0) return null;
@@ -248,7 +315,7 @@ export function positionAt(
   if (t <= times.dep[k]!) return { s: dist[k]!, state: 'stopped', index: k };
   const t0 = times.dep[k]!;
   const t1 = times.arr[k + 1]!;
-  const f = t1 > t0 ? (t - t0) / (t1 - t0) : 1;
-  const s = dist[k]! + ease(f) * (dist[k + 1]! - dist[k]!);
+  const seg = dist[k + 1]! - dist[k]!;
+  const s = t1 > t0 ? dist[k]! + travelled(t - t0, t1 - t0, seg, motion) : dist[k + 1]!;
   return { s, state: 'moving', index: k };
 }

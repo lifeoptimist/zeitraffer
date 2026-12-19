@@ -66,7 +66,6 @@ export function App() {
         if (!alive) return;
         setMeta(m);
         setMetaError(null);
-        hideSplash();
         const n = await api.network().catch(() => null);
         if (alive && n) setNetwork(n);
       } catch (e) {
@@ -83,7 +82,7 @@ export function App() {
       }
     };
     void load();
-    const fallback = window.setTimeout(hideSplash, 8000);
+    const fallback = window.setTimeout(hideSplash, 5000);
     return () => {
       alive = false;
       window.clearTimeout(timer);
@@ -306,7 +305,11 @@ export function App() {
         onSelectStop={selectStop}
         onMapClick={close}
         onUserPan={() => setFollow(false)}
-        onMapError={() => setMapError(true)}
+        onMapError={() => {
+          setMapError(true);
+          hideSplash();
+        }}
+        onReady={hideSplash}
       />
 
       <div className="overlay-top">

@@ -9,13 +9,41 @@ import type { WorkerRequest, WorkerResponse } from './protocol';
 
 export const LOCAL = import.meta.env.VITE_BACKEND === 'local';
 export const DATA_URL = `${import.meta.env.BASE_URL}data/`;
-const RT_URL =
-  (import.meta.env.VITE_RT_URL as string | undefined) ??
-  'https://realtime.gtfs.de/realtime-free.pb';
+/** Eigener Echtzeit-Proxy (siehe proxy/), damit es auch im Browser Echtzeit gibt */
+const RT_PROXY = (import.meta.env.VITE_RT_URL as string | undefined) || '';
+const RT_URL = RT_PROXY || 'https://realtime.gtfs.de/realtime-free.pb';
 const SNAPSHOT_MS = 5_000;
+const TLMS_URL =
+  (import.meta.env.VITE_TLMS_URL as string | undefined) || 'wss://socket.tlm.solutions';
 
-/** Echtzeit nur, wenn die App den Feed durchreicht */
-export const realtimeSupported = (): boolean => !!nativeApp?.hasRealtimeProxy?.();
+/** Echtzeit, wenn die App den Feed durchreicht oder ein Proxy eingerichtet ist */
+const viaApp = (): boolean => !!nativeApp?.hasRealtimeProxy?.();
+export const realtimeSupported = (): boolean => viaApp() || !!RT_PROXY;
+
+let versionPromise: Promise<string> | null = null;
+/**
+ * Stand des Fahrplanexports (klein, immer frisch abgefragt). Alle anderen
+ * Datendateien werden mit ?v=<Stand> geladen und können daher ohne Netz aus
+ * dem Cache kommen – der Start wartet nicht auf große Downloads.
+ */
+export function dataVersion(): Promise<string> {
+  if (!versionPromise) {
+    versionPromise = fetch(`${DATA_URL}version.json`, { cache: 'no-cache' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((v: { exportedAt?: number }) => String(v.exportedAt ?? '0'))
+      .catch(() => {
+        versionPromise = null; // beim nächsten Mal neu versuchen
+        return 'offline';
+      });
+  }
+  return versionPromise;
+}
+
+/** Datei aus dem Export, versioniert */
+export async function dataUrl(name: string): Promise<string> {
+  const v = await dataVersion();
+  return v === 'offline' ? `${DATA_URL}${name}` : `${DATA_URL}${name}?v=${v}`;
+}
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -30,6 +58,8 @@ class LocalEngine {
   private rtIntervalS = 60;
   /** hat der Worker schon einen Feed? Sonst vollständig anfordern (kein 204) */
   private haveRt = false;
+  /** ETag des Proxys (Browser): unveränderte Feeds kommen als 304 */
+  private etag: string | null = null;
   private onSnapshot: ((s: LiveSnapshot) => void) | null = null;
   private networkListeners = new Set<(n: GeoJSON.FeatureCollection) => void>();
   private network: GeoJSON.FeatureCollection | null = null;
@@ -54,6 +84,12 @@ class LocalEngine {
         const msg = ev.data;
         if (msg.type === 'ready') {
           console.info(`Fahrplan geladen: ${msg.trips} Fahrten (${msg.ms} ms)`);
+          // App ab 2.1: Feed schon nativ auf unsere Fahrten filtern
+          try {
+            nativeApp?.setRealtimeTrips?.(msg.tripIds);
+          } catch {
+            /* ältere App */
+          }
           resolve();
         } else if (msg.type === 'initError') {
           reject(new Error(msg.message));
@@ -74,11 +110,14 @@ class LocalEngine {
       this.worker = null;
       this.ready = null;
     });
-    this.post({
-      type: 'init',
-      modelUrl: new URL(`${DATA_URL}model.json`, location.href).href,
-      realtime: realtimeSupported(),
-    });
+    void dataUrl('model.json').then(async (u) =>
+      this.post({
+        type: 'init',
+        modelUrl: new URL(u, location.href).href,
+        version: await dataVersion(),
+        realtime: realtimeSupported(),
+      }),
+    );
     return this.ready;
   }
 
@@ -129,6 +168,17 @@ class LocalEngine {
     this.rtAbort?.abort();
   }
 
+  private tlmsOn = false;
+  /** TLMS (Funkdaten der Straßenbahnen) ein/aus – Verbindung baut der Worker auf */
+  setTlms(on: boolean): void {
+    this.tlmsOn = on;
+    if (on) void this.ensure().then(() => this.sendTlms());
+    else this.sendTlms();
+  }
+  private sendTlms(): void {
+    this.post({ type: 'tlms', on: this.tlmsOn, url: TLMS_URL });
+  }
+
   /** Abrufintervall in Sekunden; 0 = Echtzeit aus */
   setRtInterval(sec: number): void {
     const changed = sec !== this.rtIntervalS;
@@ -153,9 +203,14 @@ class LocalEngine {
     this.rtAbort = ac;
     try {
       await this.ensure();
-      const url = this.haveRt ? RT_URL : `${RT_URL}${RT_URL.includes('?') ? '&' : '?'}full=1`;
-      const res = await fetch(url, { cache: 'no-store', signal: ac.signal });
+      const proxy = !viaApp() && !!RT_PROXY;
+      const url =
+        this.haveRt || proxy ? RT_URL : `${RT_URL}${RT_URL.includes('?') ? '&' : '?'}full=1`;
+      const headers: Record<string, string> = {};
+      if (proxy && this.haveRt && this.etag) headers['If-None-Match'] = this.etag;
+      const res = await fetch(url, { cache: 'no-store', signal: ac.signal, headers });
       const fetchedAt = Date.now();
+      if (proxy && res.ok) this.etag = res.headers.get('ETag');
       if (res.status === 204 || res.status === 304) {
         this.post({ type: 'rtUnchanged', fetchedAt });
       } else if (res.ok) {

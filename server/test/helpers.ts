@@ -1,7 +1,7 @@
 import type { LineInfo, StopInfo } from '@dl/shared';
 import { ServiceCalendar } from '../src/core/calendar.js';
 import type { Model, Pattern, Stop, Trip } from '../src/core/model.js';
-import { DEFAULT_DWELL, applyDwell, smoothTimes } from '../src/core/trip.js';
+import { DEFAULT_DWELL, MOTION, applyDwell, smoothTimes } from '../src/core/trip.js';
 import { type LonLat, Polyline, toXY } from '../src/geo/geo.js';
 
 export const TZ = 'Europe/Berlin';
@@ -68,6 +68,7 @@ export function makeModel(
       serviceId: s.service ?? 'WD',
       pattern,
       headsign: 'Halt 3',
+      motion: MOTION.tram,
       seqs: Int32Array.from(s.times.map((_, i) => i)),
       arr,
       dep,

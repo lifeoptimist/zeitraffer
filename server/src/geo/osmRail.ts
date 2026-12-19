@@ -71,3 +71,34 @@ export function parseRelationFull(full: OsmJson, id: number, line: string): Line
   }
   return parts.length ? { line, parts } : null;
 }
+
+// ---------------- Straßenbahn und Bus ----------------
+
+/** Linienverläufe für Straßenbahn und Bus aus OSM (Lücken im Netz der Stadt füllen) */
+export interface OsmLines {
+  fetchedAt: number;
+  lines: (LineFeature & { mode: 'tram' | 'bus' })[];
+}
+
+const DVB_NETWORK = /VVO|Oberelbe|DVB|Dresdner Verkehrsbetriebe/i;
+
+/** Relationen einer DVB-Linie (route=tram|bus, passende ref) aus einer /map-Antwort */
+export function findLineRelations(map: OsmJson, line: string, mode: 'tram' | 'bus'): number[] {
+  const want = line.replace(/\s+/g, '').toUpperCase();
+  const out: number[] = [];
+  for (const e of map.elements ?? []) {
+    if (e.type !== 'relation' || e.tags?.route !== mode) continue;
+    const ref = (e.tags.ref ?? '').replace(/\s+/g, '').toUpperCase();
+    if (ref !== want) continue;
+    const net = `${e.tags.network ?? ''} ${e.tags.operator ?? ''}`;
+    if (!DVB_NETWORK.test(net)) continue;
+    out.push(e.id);
+  }
+  return out;
+}
+
+/** Kleiner Ausschnitt um einen Punkt (ca. 170 × 180 m) für /map */
+export function bboxAround(lon: number, lat: number): string {
+  const f = (v: number) => v.toFixed(5);
+  return `${f(lon - 0.0012)},${f(lat - 0.0008)},${f(lon + 0.0012)},${f(lat + 0.0008)}`;
+}

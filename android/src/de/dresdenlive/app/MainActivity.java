@@ -35,6 +35,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -59,6 +60,8 @@ public class MainActivity extends Activity {
     private String server;
     /** ETag des zuletzt weitergereichten Echtzeit-Feeds */
     private volatile String rtEtag;
+    /** Fahrten des Fahrplans; der Feed wird nativ darauf gefiltert (null = ungefiltert) */
+    private volatile java.util.Set<String> rtTrips;
     private GeolocationPermissions.Callback pendingGeo;
     private String pendingGeoOrigin;
     /** Nativer Standort: WebView erlaubt die Geolocation-API nur auf https-Seiten. */
@@ -82,7 +85,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(true);
-        s.setUserAgentString(s.getUserAgentString() + " DresdenLiveApp/2.0");
+        s.setUserAgentString(s.getUserAgentString() + " DresdenLiveApp/2.1");
 
         web.addJavascriptInterface(new Bridge(), "DresdenLiveApp");
         web.setWebViewClient(new Client());
@@ -357,7 +360,7 @@ public class MainActivity extends Activity {
             c = (HttpURLConnection) new URL(clean.toString()).openConnection();
             c.setConnectTimeout(10_000);
             c.setReadTimeout(30_000);
-            c.setRequestProperty("User-Agent", "DresdenLiveApp/2.0 (privat, nicht-kommerziell)");
+            c.setRequestProperty("User-Agent", "DresdenLiveApp/2.1 (privat, nicht-kommerziell)");
             String etag = rtEtag;
             if (!full && etag != null) c.setRequestProperty("If-None-Match", etag);
             int status = c.getResponseCode();
@@ -372,20 +375,41 @@ public class MainActivity extends Activity {
                         reason(c, status), h, new ByteArrayInputStream(new byte[0]));
             }
             rtEtag = c.getHeaderField("ETag");
-            final HttpURLConnection conn = c;
-            InputStream in = new java.io.FilterInputStream(c.getInputStream()) {
-                @Override
-                public void close() throws java.io.IOException {
-                    super.close();
-                    conn.disconnect();
-                }
-            };
-            return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, in);
+            java.util.Set<String> keep = rtTrips;
+            if (keep == null) {
+                final HttpURLConnection conn = c;
+                InputStream in = new java.io.FilterInputStream(c.getInputStream()) {
+                    @Override
+                    public void close() throws java.io.IOException {
+                        super.close();
+                        conn.disconnect();
+                    }
+                };
+                return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, in);
+            }
+            // Bundesweiter Feed (mehrere MB) → nur Dresdner Fahrten an die Web-App
+            byte[] all = readAll(c.getInputStream());
+            c.disconnect();
+            byte[] small = FeedFilter.filter(all, keep);
+            return new WebResourceResponse("application/octet-stream", null, 200, "OK", h,
+                    new ByteArrayInputStream(small));
         } catch (Exception e) {
             if (c != null) c.disconnect();
             return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", h,
                     new ByteArrayInputStream(new byte[0]));
         }
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(1 << 20);
+        byte[] b = new byte[65536];
+        int n;
+        try {
+            while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        } finally {
+            in.close();
+        }
+        return out.toByteArray();
     }
 
     private static String reason(HttpURLConnection c, int status) {
@@ -443,6 +467,58 @@ public class MainActivity extends Activity {
         }
 
         /** Die Web-App kann den Echtzeit-Feed über die App laden (siehe fetchRealtime). */
+        /** Fahrt-IDs des Fahrplans (durch Zeilenumbruch getrennt) für den Feed-Filter */
+        @JavascriptInterface
+        public void setRealtimeTrips(String ids) {
+            if (ids == null || ids.isEmpty()) {
+                rtTrips = null;
+                return;
+            }
+            java.util.HashSet<String> set = new java.util.HashSet<>(Arrays.asList(ids.split("\n")));
+            rtTrips = set;
+        }
+
+        /** Kurzes haptisches Feedback (ms) */
+        @JavascriptInterface
+        public void vibrate(final int ms) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (web != null) {
+                        web.performHapticFeedback(ms >= 30
+                                ? android.view.HapticFeedbackConstants.LONG_PRESS
+                                : android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    }
+                }
+            });
+        }
+
+        /** Versionsnummer der App (für den Update-Hinweis) */
+        @JavascriptInterface
+        public int appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        /** Öffnet eine Adresse im Browser (z. B. Download einer neuen Version) */
+        @JavascriptInterface
+        public void openExternal(final String url) {
+            if (url == null || !url.startsWith("https://")) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception ignored) {
+                        // kein Browser
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public boolean hasRealtimeProxy() {
             return true;

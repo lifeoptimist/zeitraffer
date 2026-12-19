@@ -52,6 +52,8 @@ jobs:
         run: npm run build --workspace web
         env:
           VITE_BACKEND: local
+          # optional: eigener Echtzeit-Proxy (Repository-Variable, kein Geheimnis), siehe README
+          VITE_RT_URL: ${{ vars.RT_PROXY_URL }}
           BASE_PATH: /${{ github.event.repository.name }}/
 
       - run: touch web/dist/.nojekyll

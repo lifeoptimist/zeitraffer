@@ -22,7 +22,8 @@
     "typecheck": "tsc -p shared && npm run typecheck -w server && npm run typecheck -w web",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "build:proxy": "node proxy/build.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

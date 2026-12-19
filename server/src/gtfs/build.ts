@@ -10,7 +10,12 @@ import { parse } from 'csv-parse/sync';
 import type { Mode } from '@dl/shared';
 import { type XY, toLonLat, toXY } from '../geo/geo.js';
 import { Network } from '../geo/network.js';
-import { buildPatternShape, multiNetworkRouter, networkRouter } from '../geo/patternShape.js';
+import {
+  buildPatternShape,
+  chainRouters,
+  multiNetworkRouter,
+  networkRouter,
+} from '../geo/patternShape.js';
 import { parseGtfsTime } from '../core/time.js';
 import { log } from '../util/log.js';
 import {
@@ -23,7 +28,7 @@ import {
   textColorFor,
 } from './dvb.js';
 import { type OgcLines, platformMatcher } from '../geo/cityNet.js';
-import { type OsmRail, sbahnRef } from '../geo/osmRail.js';
+import { type OsmLines, type OsmRail, sbahnRef } from '../geo/osmRail.js';
 import { ZipReader } from './zip.js';
 
 type Row = Record<string, string>;
@@ -225,6 +230,7 @@ export async function buildDatabase(
   osm: OsmRail | null,
   outFile: string,
   feedVersion: string | null,
+  osmLines: OsmLines | null = null,
 ): Promise<BuildStats> {
   const t0 = Date.now();
   const feeds: { kind: Kind; data: FeedData }[] = [];
@@ -295,6 +301,15 @@ export async function buildDatabase(
     } else if (src.rvZip) {
       log.warn('Keine OSM-Gleise verfügbar – S-Bahn als Luftlinie');
     }
+    // Straßenbahn/Bus: OSM-Relationen füllen Lücken im Netz der Stadt
+    const streetNets = new Map<string, Network[]>();
+    for (const f of osmLines?.lines ?? []) {
+      const l = streetNets.get(f.line) ?? [];
+      l.push(new Network([f], { snap: 1, joinDangling: 30 }));
+      streetNets.set(f.line, l);
+    }
+    if (osmLines?.lines.length)
+      log.info(`Linienverläufe Straßenbahn/Bus (OSM): ${osmLines.lines.length} Relationen`);
     if (ogc) {
       nets.tram = new Network(ogc.tram);
       nets.bus = new Network([...ogc.bus, ...ogc.tram]);
@@ -347,6 +362,7 @@ export async function buildDatabase(
     meta.run('valid_until', maxDate);
     meta.run('ogc_fetched_at', String(ogc?.fetchedAt ?? ''));
     meta.run('osm_fetched_at', String(osm?.fetchedAt ?? ''));
+    meta.run('osm_lines_fetched_at', String(osmLines?.fetchedAt ?? ''));
 
     const insRoute = db.prepare('INSERT INTO routes VALUES (?, ?, ?, ?, ?, ?)');
     for (const [id, { name, mode }] of routes) {
@@ -391,7 +407,10 @@ export async function buildDatabase(
       const router =
         r.mode === 'sbahn'
           ? multiNetworkRouter(railNets.get(r.name) ?? [], r.name, cache, 150)
-          : networkRouter(nets[r.mode], r.name, cache);
+          : chainRouters(
+              networkRouter(nets[r.mode], r.name, cache),
+              multiNetworkRouter(streetNets.get(r.name) ?? [], r.name, cache),
+            );
       const shape = buildPatternShape(p.stops.map(stopXY), router);
       quality[shape.quality] = (quality[shape.quality] ?? 0) + 1;
       const coords = shape.points.map((xy) => {
@@ -443,9 +462,10 @@ export async function buildDatabaseAtomic(
   osm: OsmRail | null,
   dbFile: string,
   feedVersion: string | null,
+  osmLines: OsmLines | null = null,
 ): Promise<BuildStats> {
   const tmp = `${dbFile}.tmp`;
-  const stats = await buildDatabase(src, ogc, osm, tmp, feedVersion);
+  const stats = await buildDatabase(src, ogc, osm, tmp, feedVersion, osmLines);
   await rename(tmp, dbFile);
   return stats;
 }

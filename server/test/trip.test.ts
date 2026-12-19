@@ -3,6 +3,8 @@ import {
   applyDwell,
   ease,
   positionAt,
+  travelled,
+  extrapolateDelay,
   predictTimes,
   propagateDelays,
   smoothTimes,
@@ -69,8 +71,9 @@ describe('propagateDelays', () => {
 
   it('schreibt eine Verspätung auf folgende Halte fort', () => {
     const d = propagateDelays(seqs, [{ seq: 1, arrDelay: 60, depDelay: 90 }], sched, 0);
-    expect(Array.from(d.arr)).toEqual([60, 60, 90, 90]);
-    expect(Array.from(d.dep)).toEqual([60, 90, 90, 90]);
+    // hinter der letzten Meldung baut sich die Verspätung langsam ab (4 % der Fahrzeit)
+    expect(Array.from(d.arr)).toEqual([60, 60, 85, 80]);
+    expect(Array.from(d.dep)).toEqual([60, 90, 85, 80]);
     expect(Array.from(d.known)).toEqual([1, 1, 1, 1]);
   });
 
@@ -84,14 +87,15 @@ describe('propagateDelays', () => {
       sched,
       0,
     );
-    expect(Array.from(d.arr)).toEqual([0, 0, -30, -30]);
+    // Frühfahrt halbiert sich je Halt (Fahrzeug wartet)
+    expect(Array.from(d.arr)).toEqual([0, 0, -30, -15]);
   });
 
   it('rechnet absolute Zeiten in Verspätung um', () => {
     const origin = 1_000_000;
     const d = propagateDelays(seqs, [{ seq: 1, arrTime: origin + 120 + 45 }], sched, origin);
     expect(d.arr[1]).toBe(45);
-    expect(d.arr[3]).toBe(45);
+    expect(d.arr[3]).toBe(35);
   });
 
   it('übernimmt Updates zu unbekannten stop_sequences', () => {
@@ -115,7 +119,7 @@ describe('propagateDelays', () => {
       0,
     );
     expect(d.skipped[1]).toBe(1);
-    expect(d.arr[2]).toBe(30);
+    expect(d.arr[2]).toBe(25);
   });
 
   it('liefert ohne Updates keine bekannten Werte', () => {
@@ -166,7 +170,8 @@ describe('positionAt', () => {
     const p = positionAt(170, times, dist)!;
     expect(p.state).toBe('moving');
     expect(p.index).toBe(1);
-    expect(p.s).toBeCloseTo(1500); // Mitte des Abschnitts
+    expect(p.s).toBeGreaterThan(1400); // etwa Mitte des Abschnitts
+    expect(p.s).toBeLessThan(1600);
   });
 
   it('bewegt sich monoton vorwärts', () => {
@@ -199,5 +204,40 @@ describe('positionAt', () => {
     expect(ease(0.5)).toBeCloseTo(0.5);
     expect(ease(-1)).toBe(0);
     expect(ease(2)).toBe(1);
+  });
+});
+
+describe('travelled (Fahrprofil)', () => {
+  it('fährt langsam an, bremst und kommt genau an', () => {
+    const T = 100;
+    const d = 1000;
+    expect(travelled(0, T, d)).toBe(0);
+    expect(travelled(T, T, d)).toBeCloseTo(d);
+    // nach 5 s noch deutlich hinter gleichförmiger Fahrt
+    expect(travelled(5, T, d)).toBeLessThan((5 / T) * d * 0.5);
+    // kurz vor Ankunft fast da, aber langsam
+    expect(d - travelled(T - 2, T, d)).toBeLessThan(5);
+  });
+  it('passt sich an, wenn die Zeit knapp ist', () => {
+    const x = travelled(10, 20, 400);
+    expect(x).toBeGreaterThan(150);
+    expect(x).toBeLessThan(250);
+    expect(travelled(20, 20, 400)).toBeCloseTo(400);
+  });
+  it('ist monoton', () => {
+    let last = 0;
+    for (let t = 0; t <= 60; t += 0.5) {
+      const x = travelled(t, 60, 500, { acc: 0.7, dec: 0.8 });
+      expect(x).toBeGreaterThanOrEqual(last - 1e-9);
+      last = x;
+    }
+  });
+});
+
+describe('extrapolateDelay', () => {
+  it('baut Verspätung ab und gleicht Frühfahrt aus', () => {
+    expect(extrapolateDelay(120, 600, 3)).toBe(96);
+    expect(extrapolateDelay(10, 600, 3)).toBe(0);
+    expect(extrapolateDelay(-60, 120, 1)).toBe(-30);
   });
 });

@@ -1,5 +1,5 @@
 import type { Meta, StopDepartures, VehicleDetail } from '@dl/shared';
-import { DATA_URL, LOCAL, localEngine } from './local/engine';
+import { LOCAL, dataUrl, localEngine } from './local/engine';
 
 export class ApiError extends Error {
   constructor(
@@ -34,9 +34,9 @@ function orNotFound<T>(p: Promise<T | null>, what: string): Promise<T> {
 
 /** Handy-Version: statische Dateien + Fahrplan-Worker statt Server */
 const localApi = {
-  meta: (signal?: AbortSignal) => get<Meta>(`${DATA_URL}meta.json`, signal),
-  network: (signal?: AbortSignal) =>
-    get<GeoJSON.FeatureCollection>(`${DATA_URL}network.json`, signal).then(
+  meta: async (signal?: AbortSignal) => get<Meta>(await dataUrl('meta.json'), signal),
+  network: async (signal?: AbortSignal) =>
+    get<GeoJSON.FeatureCollection>(await dataUrl('network.json'), signal).then(
       (n) => localEngine.currentNetwork() ?? n,
     ),
   vehicle: (id: string, _signal?: AbortSignal) => orNotFound(localEngine.vehicle(id), 'Fahrzeug'),

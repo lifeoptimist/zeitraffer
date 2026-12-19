@@ -10,7 +10,15 @@
 import { type OgcLines, platformMatcher } from '../geo/cityNet.js';
 import { Polyline, type XY, toLonLat, toXY } from '../geo/geo.js';
 import { Network } from '../geo/network.js';
-import { type PatternShape, buildPatternShape, networkRouter } from '../geo/patternShape.js';
+import type { OsmLines } from '../geo/osmRail.js';
+import {
+  type PatternShape,
+  type RouteFn,
+  buildPatternShape,
+  chainRouters,
+  multiNetworkRouter,
+  networkRouter,
+} from '../geo/patternShape.js';
 import type { Model, Pattern } from './modelData.js';
 import { DEFAULT_DWELL, applyDwell, smoothTimes } from './trip.js';
 
@@ -49,14 +57,54 @@ function recomputeTimes(m: Model): void {
   }
 }
 
-/** Entfernt alles, was aus dem städtischen Liniennetz stammt. */
-export function stripCityData(m: Model): void {
+/** OSM-Linienverläufe je Linienname, je Relation ein eigenes Netz */
+function osmNets(osm: OsmLines | null | undefined): Map<string, Network[]> {
+  const out = new Map<string, Network[]>();
+  for (const f of osm?.lines ?? []) {
+    const l = out.get(f.line) ?? [];
+    l.push(new Network([f], { snap: 1, joinDangling: 30 }));
+    out.set(f.line, l);
+  }
+  return out;
+}
+
+/** Übernimmt die bisherigen exakten Abschnitte einer Fahrtvariante */
+function keepOldSegments(p: Pattern): RouteFn {
+  const line = p.line;
+  const sd = p.stopDist;
+  const ex = p.segExact;
+  return (_a, _b, i) => {
+    if (!ex[i]) return null;
+    const s0 = sd[i]!;
+    const s1 = sd[i + 1]!;
+    const out: XY[] = [line.at(s0)];
+    for (let k = 0; k < line.pts.length; k++) {
+      const c = line.cum[k]!;
+      if (c > s0 + 0.01 && c < s1 - 0.01) out.push(line.pts[k]!);
+    }
+    out.push(line.at(s1));
+    return out;
+  };
+}
+
+/**
+ * Entfernt alles, was aus dem städtischen Liniennetz stammt. Straßenbahn- und
+ * Busverläufe kommen dann – soweit vorhanden – aus OpenStreetMap (ODbL).
+ */
+export function stripCityData(m: Model, osm?: OsmLines | null): void {
+  const nets = osmNets(osm);
+  const cache = new Map<string, XY[] | null>();
   // S-Bahn-Verläufe stammen aus OpenStreetMap (ODbL) und bleiben erhalten
   for (const p of patternsOf(m)) {
-    if (m.routes.get(p.routeId)?.mode === 'sbahn') continue;
-    setShape(p, buildPatternShape(stopXY(m, p), null));
+    const r = m.routes.get(p.routeId);
+    if (!r || r.mode === 'sbahn') continue;
+    setShape(
+      p,
+      buildPatternShape(stopXY(m, p), multiNetworkRouter(nets.get(r.name) ?? [], r.name, cache)),
+    );
   }
   for (const s of m.stops.values()) s.platform = null;
+  m.cityData = false;
   recomputeTimes(m);
 }
 
@@ -78,7 +126,9 @@ export function applyCityData(m: Model, ogc: OgcLines): CityStats {
   for (const p of pats) {
     const r = m.routes.get(p.routeId);
     if (!r || r.mode === 'sbahn') continue;
-    const shape = buildPatternShape(stopXY(m, p), networkRouter(nets[r.mode], r.name, cache));
+    // Stadtnetz zuerst; wo es keinen Weg findet, bleibt der bisherige (OSM-)Verlauf
+    const router = chainRouters(networkRouter(nets[r.mode], r.name, cache), keepOldSegments(p));
+    const shape = buildPatternShape(stopXY(m, p), router);
     quality[shape.quality] = (quality[shape.quality] ?? 0) + 1;
     setShape(p, shape);
   }
@@ -93,5 +143,6 @@ export function applyCityData(m: Model, ogc: OgcLines): CityStats {
       if (s.platform) platforms++;
     }
   }
+  m.cityData = true;
   return { patterns: pats.length, quality, platforms };
 }

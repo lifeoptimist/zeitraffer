@@ -2,6 +2,7 @@
  * Live-Berechnung: welche Fahrten laufen gerade, wo sind sie, wann kommen sie?
  */
 import type {
+  ServiceAlert,
   Departure,
   LiveVehicle,
   PositionSource,
@@ -36,6 +37,8 @@ export interface Prediction {
   delays: Delays | null;
   canceled: boolean;
   realtime: boolean;
+  /** Rohdaten der Meldung (für Alter und Hinweise) */
+  info?: TripRealtime;
 }
 
 /** Ein TLMS-Wegpunkt (bereits geparst) */
@@ -96,14 +99,40 @@ function rtFor(rt: RealtimeSnapshot | null, inst: TripInstance): TripRealtime | 
 export function predict(inst: TripInstance, rt: RealtimeSnapshot | null): Prediction {
   const r = rtFor(rt, inst);
   if (!r) return { times: inst.trip.eff, delays: null, canceled: false, realtime: false };
-  if (r.canceled) return { times: inst.trip.eff, delays: null, canceled: true, realtime: true };
+  if (r.canceled)
+    return { times: inst.trip.eff, delays: null, canceled: true, realtime: true, info: r };
+  // Nur Hinweise, keine Zeiten: wie ohne Echtzeit rechnen
+  if (!r.updates.length)
+    return { times: inst.trip.eff, delays: null, canceled: false, realtime: false, info: r };
   const delays = propagateDelays(
     inst.trip.seqs,
     r.updates,
     { arr: inst.trip.arr, dep: inst.trip.dep },
     inst.origin / 1000,
   );
-  return { times: predictTimes(inst.trip.eff, delays), delays, canceled: false, realtime: true };
+  return {
+    times: predictTimes(inst.trip.eff, delays),
+    delays,
+    canceled: false,
+    realtime: true,
+    info: r,
+  };
+}
+
+/** Alter der Meldung in Sekunden (Zeitstempel der Fahrt, sonst des Feeds) */
+export function realtimeAge(
+  pred: Prediction,
+  rt: RealtimeSnapshot | null,
+  nowMs: number,
+): number | undefined {
+  if (!pred.realtime || !rt) return undefined;
+  const ts = pred.info?.timestamp ?? rt.feedTime;
+  return Math.max(0, Math.round((nowMs - ts) / 1000));
+}
+
+export function alertsOf(pred: Prediction, rt: RealtimeSnapshot | null): ServiceAlert[] {
+  if (!rt || !pred.info?.alerts) return [];
+  return pred.info.alerts.map((i) => rt.alerts[i]!).filter(Boolean);
 }
 
 export function vehicleId(inst: TripInstance): string {
@@ -180,7 +209,7 @@ export function buildVehicles(
     const pred = predict(inst, rt);
     if (pred.canceled) continue;
     const t0 = (nowMs - inst.origin) / 1000;
-    const pos = positionAt(t0, pred.times, inst.trip.pattern.stopDist);
+    const pos = positionAt(t0, pred.times, inst.trip.pattern.stopDist, inst.trip.motion);
     if (!pos) continue;
     const trip = inst.trip;
     const line = trip.pattern.line;
@@ -193,7 +222,7 @@ export function buildVehicles(
       const m = matchTlms(trip, pos.s, tl);
       if (m) {
         const tAt = (m.point.time - inst.origin) / 1000;
-        const estAt = positionAt(tAt, pred.times, trip.pattern.stopDist);
+        const estAt = positionAt(tAt, pred.times, trip.pattern.stopDist, trip.motion);
         if (estAt) {
           offset = m.s - estAt.s;
           source = 'tlms';
@@ -204,7 +233,7 @@ export function buildVehicles(
     const pts: [number, number][] = [];
     for (let k = 0; k <= steps; k++) {
       const t = t0 + (k * trackStepMs) / 1000;
-      const p = k === 0 ? pos : positionAt(t, pred.times, trip.pattern.stopDist);
+      const p = k === 0 ? pos : positionAt(t, pred.times, trip.pattern.stopDist, trip.motion);
       const s = Math.max(0, Math.min(line.length, (p ?? pos).s + offset));
       pts.push(toLonLat(line.at(s)));
     }
@@ -247,6 +276,8 @@ export function buildVehicles(
       state: pos.state,
       nextStop,
       track: encodeTrack(pts),
+      rtAge: realtimeAge(pred, rt, nowMs),
+      alert: alertsOf(pred, rt).some((a) => a.disruption) || undefined,
     });
   }
   return vehicles;
@@ -273,7 +304,7 @@ export function vehicleDetail(
   const pred = predict(inst, rt);
   const trip = inst.trip;
   const t = (nowMs - inst.origin) / 1000;
-  const pos = positionAt(t, pred.times, trip.pattern.stopDist);
+  const pos = positionAt(t, pred.times, trip.pattern.stopDist, trip.motion);
   const stops: UpcomingStop[] = trip.pattern.stopIds.map((sid, k) => {
     const scheduled = inst.origin + trip.dep[k]! * 1000;
     const predicted = pred.delays ? inst.origin + pred.times.dep[k]! * 1000 : null;
@@ -303,6 +334,8 @@ export function vehicleDetail(
     source: pred.realtime ? 'realtime' : 'schedule',
     geometry: trip.pattern.quality,
     stops,
+    alerts: alertsOf(pred, rt),
+    rtAge: realtimeAge(pred, rt, nowMs),
   };
 }
 
@@ -350,6 +383,7 @@ export function departures(
         delay: pred.delays ? Math.round(pred.delays.dep[index]!) : null,
         canceled: pred.canceled,
         realtime: pred.realtime,
+        alert: alertsOf(pred, rt).some((a) => a.disruption) || undefined,
       });
     }
   }

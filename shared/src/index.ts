@@ -49,6 +49,17 @@ export interface LiveVehicle {
   bearing: number;
   /** Delta-kodiert: [lon0*1e5, lat0*1e5, dLon1, dLat1, ...] als Ganzzahlen */
   track: number[];
+  /** Alter der Echtzeitmeldung für diese Fahrt in Sekunden (nur bei Echtzeit) */
+  rtAge?: number;
+  /** Für diese Fahrt liegt eine Störungsmeldung vor */
+  alert?: boolean;
+}
+
+export interface ServiceAlert {
+  header: string;
+  description: string;
+  /** Störung im engeren Sinn (Umleitung, Ausfall …) statt allgemeiner Hinweis */
+  disruption: boolean;
 }
 
 export interface FeedStatus {
@@ -93,6 +104,10 @@ export interface VehicleDetail {
   source: PositionSource;
   geometry: GeometryQuality;
   stops: UpcomingStop[];
+  /** Hinweise aus dem Echtzeit-Feed */
+  alerts?: ServiceAlert[];
+  /** Alter der Echtzeitmeldung in Sekunden */
+  rtAge?: number;
 }
 
 export interface Departure {
@@ -106,6 +121,8 @@ export interface Departure {
   delay: number | null;
   canceled: boolean;
   realtime: boolean;
+  /** Störungsmeldung zu dieser Fahrt */
+  alert?: boolean;
 }
 
 export interface StopDepartures {

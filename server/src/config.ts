@@ -24,6 +24,8 @@ export const config = {
   gtfsUrl: env.GTFS_URL ?? 'https://download.gtfs.de/germany/nv_free/latest.zip',
   /** Regionalverkehr (enthält die S-Bahn); leer = ohne S-Bahn */
   gtfsRvUrl: env.GTFS_RV_URL ?? 'https://download.gtfs.de/germany/rv_free/latest.zip',
+  /** Verläufe für Straßenbahn/Bus zusätzlich aus OSM laden (OSM_LINES=0 schaltet ab) */
+  osmLines: env.OSM_LINES !== '0',
   osmApi: env.OSM_API ?? 'https://api.openstreetmap.org/api/0.6',
   gtfsRtUrl: env.GTFS_RT_URL ?? 'https://realtime.gtfs.de/realtime-free.pb',
   ogcBase: env.OGC_BASE ?? 'https://kommisdd.dresden.de/net4/public/ogcapi',

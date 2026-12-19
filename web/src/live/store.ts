@@ -79,6 +79,7 @@ export class LiveStore {
     this.tlms = tlms;
     this.es?.close();
     if (LOCAL) {
+      localEngine.setTlms(tlms);
       this.set({ connection: this.state.lastSnapshot ? this.state.connection : 'connecting' });
       localEngine.start(
         (s) => this.ingest(s),
@@ -113,7 +114,11 @@ export class LiveStore {
   }
 
   setTlms(on: boolean): void {
-    if (on !== this.tlms && !LOCAL) this.connect(on);
+    if (on === this.tlms) return;
+    if (LOCAL) {
+      this.tlms = on;
+      localEngine.setTlms(on);
+    } else this.connect(on);
   }
 
   /** Nach Pause (App im Hintergrund) neu verbinden, ohne Fehlermeldung zu zeigen */

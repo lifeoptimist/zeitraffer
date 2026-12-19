@@ -11,7 +11,8 @@ import { type Validators, downloadFile, errMsg } from '../util/http.js';
 import { log } from '../util/log.js';
 import { buildDatabaseAtomic } from './build.js';
 import { loadOgcLines } from './ogc.js';
-import { loadOsmRail } from './osm.js';
+import { type LineSample, loadOsmLines, loadOsmRail } from './osm.js';
+import { DatabaseSync } from '../util/sqlite.js';
 
 export const paths = {
   zip: () => path.join(config.dataDir, 'gtfs.zip'),
@@ -86,7 +87,10 @@ async function doUpdate({ force = false }: { force?: boolean }): Promise<UpdateR
   }
 
   const key = (v: Validators | undefined) => v?.etag ?? v?.lastModified ?? '';
-  const source = `${key(meta)}|${rvZip ? key(meta.rv) : '-'}`;
+  // Verläufe aus OSM (Straßenbahn/Bus): Halte der Linien aus dem vorhandenen Auszug
+  let osmLines = config.osmLines && haveDb ? await loadOsmLines(lineSamples(paths.db())) : null;
+  const sourceOf = () => `${key(meta)}|${rvZip ? key(meta.rv) : '-'}|${osmLines?.fetchedAt ?? '-'}`;
+  const source = sourceOf();
   const needsBuild = force || changed || !haveDb || meta.builtFrom !== source;
   if (!needsBuild) {
     await writeFile(paths.meta(), JSON.stringify(meta));
@@ -98,10 +102,65 @@ async function doUpdate({ force = false }: { force?: boolean }): Promise<UpdateR
   const version = meta.lastModified
     ? `Stand ${new Date(meta.lastModified).toISOString().slice(0, 10)}`
     : null;
-  await buildDatabaseAtomic({ nvZip: paths.zip(), rvZip }, ogc, osm, paths.db(), version);
-  meta.builtFrom = source;
+  await buildDatabaseAtomic({ nvZip: paths.zip(), rvZip }, ogc, osm, paths.db(), version, osmLines);
+  // Erster Aufbau: jetzt sind die Halte bekannt → OSM-Verläufe holen und noch einmal bauen
+  if (config.osmLines && !osmLines) {
+    osmLines = await loadOsmLines(lineSamples(paths.db()));
+    if (osmLines)
+      await buildDatabaseAtomic(
+        { nvZip: paths.zip(), rvZip },
+        ogc,
+        osm,
+        paths.db(),
+        version,
+        osmLines,
+      );
+  }
+  meta.builtFrom = sourceOf();
   await writeFile(paths.meta(), JSON.stringify(meta));
   return { rebuilt: true, message: 'Fahrplan neu aufgebaut' };
+}
+
+/** Je Straßenbahn-/Buslinie einige Halte entlang der längsten Fahrtvariante */
+export function lineSamples(dbFile: string): LineSample[] {
+  const db = new DatabaseSync(dbFile, { readOnly: true });
+  try {
+    const stops = new Map<string, [number, number]>();
+    for (const r of db.prepare('SELECT stop_id, lon, lat FROM stops').all() as {
+      stop_id: string;
+      lon: number;
+      lat: number;
+    }[])
+      stops.set(r.stop_id, [r.lon, r.lat]);
+    const routes = db
+      .prepare("SELECT route_id, name, mode FROM routes WHERE mode IN ('tram', 'bus')")
+      .all() as { route_id: string; name: string; mode: 'tram' | 'bus' }[];
+    const pats = db.prepare('SELECT route_id, stop_ids FROM patterns').all() as {
+      route_id: string;
+      stop_ids: string;
+    }[];
+    const out: LineSample[] = [];
+    for (const r of routes) {
+      let longest: string[] = [];
+      for (const p of pats) {
+        if (p.route_id !== r.route_id) continue;
+        const ids = JSON.parse(p.stop_ids) as string[];
+        if (ids.length > longest.length) longest = ids;
+      }
+      if (longest.length < 2) continue;
+      const pick = [0.5, 0.2, 0.8, 0.35, 0.65].map(
+        (f) => longest[Math.floor(f * (longest.length - 1))]!,
+      );
+      out.push({
+        name: r.name,
+        mode: r.mode,
+        stops: pick.map((id) => stops.get(id)).filter((p): p is [number, number] => !!p),
+      });
+    }
+    return out;
+  } finally {
+    db.close();
+  }
 }
 
 /** Plant die tägliche Prüfung zur konfigurierten Stunde (Ortszeit). */

@@ -39,8 +39,8 @@
         place-items: center;
         background: inherit;
         transition:
-          opacity 0.4s ease,
-          visibility 0.4s;
+          opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1),
+          visibility 0.55s;
         font-family:
           system-ui,
           -apple-system,
@@ -51,6 +51,20 @@
       #splash.hidden {
         opacity: 0;
         visibility: hidden;
+      }
+      #splash img {
+        transition:
+          transform 0.55s cubic-bezier(0.4, 0, 0.2, 1),
+          opacity 0.4s ease;
+      }
+      #splash.hidden img {
+        transform: scale(1.35);
+        opacity: 0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #splash.hidden img {
+          transform: none;
+        }
       }
       #splash img {
         width: 88px;

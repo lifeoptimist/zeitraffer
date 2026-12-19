@@ -76,6 +76,7 @@ describe('Echtzeit und Ausfälle', () => {
   it('markiert Fahrzeuge mit Echtzeit und rechnet die Verspätung ein', () => {
     const rt: RealtimeSnapshot = {
       feedTime: now,
+      alerts: [],
       trips: new Map([
         [`T|${date}`, { canceled: false, updates: [{ seq: 1, arrDelay: 120, depDelay: 120 }] }],
       ]),
@@ -95,6 +96,7 @@ describe('Echtzeit und Ausfälle', () => {
   it('zeigt ausgefallene Fahrten nicht als Fahrzeug, aber als Ausfall in der Abfahrtstafel', () => {
     const rt: RealtimeSnapshot = {
       feedTime: now,
+      alerts: [],
       trips: new Map([[`T|${date}`, { canceled: true, updates: [] }]]),
     };
     expect(buildVehicles(model, rt, now, opts)).toHaveLength(0);
@@ -105,6 +107,7 @@ describe('Echtzeit und Ausfälle', () => {
   it('wendet Echtzeit eines anderen Betriebstags nicht an', () => {
     const rt: RealtimeSnapshot = {
       feedTime: now,
+      alerts: [],
       trips: new Map([[`T|20261218`, { canceled: true, updates: [] }]]),
     };
     expect(buildVehicles(model, rt, now, opts)).toHaveLength(1);

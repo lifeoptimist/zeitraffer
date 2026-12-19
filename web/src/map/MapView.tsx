@@ -38,6 +38,26 @@ interface Props {
   onMapClick(): void;
   onUserPan(): void;
   onMapError(msg: string): void;
+  /** Karte gezeichnet (Startbildschirm kann weg) */
+  onReady?(): void;
+}
+
+const CAMERA_KEY = 'dl.camera.v1';
+/** Letzter Kartenausschnitt, damit die App dort weitermacht */
+function savedCamera(): { center: [number, number]; zoom: number } | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CAMERA_KEY) ?? 'null') as {
+      lon: number;
+      lat: number;
+      zoom: number;
+    } | null;
+    if (!c || !Number.isFinite(c.lon) || !Number.isFinite(c.lat) || !Number.isFinite(c.zoom))
+      return null;
+    if (c.lon < 13.15 || c.lon > 14.45 || c.lat < 50.75 || c.lat > 51.4) return null;
+    return { center: [c.lon, c.lat], zoom: Math.min(17, Math.max(10, c.zoom)) };
+  } catch {
+    return null;
+  }
 }
 
 const DRESDEN: [number, number] = [13.7373, 51.0504];
@@ -171,8 +191,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     const map = new maplibregl.Map({
       container: el.current,
       style: buildStyle(darkRef.current),
-      center: DRESDEN,
-      zoom: 12.6,
+      center: savedCamera()?.center ?? DRESDEN,
+      zoom: savedCamera()?.zoom ?? 12.6,
       minZoom: 9,
       maxZoom: 18.5,
       maxBounds: BOUNDS,
@@ -203,6 +223,22 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     mapRef.current = map;
 
     // Quellenangabe auf kleinen Bildschirmen eingeklappt starten (bleibt per Knopf erreichbar)
+    let saveTimer: number | undefined;
+    map.on('moveend', () => {
+      window.clearTimeout(saveTimer);
+      saveTimer = window.setTimeout(() => {
+        const c = map.getCenter();
+        try {
+          localStorage.setItem(
+            CAMERA_KEY,
+            JSON.stringify({ lon: c.lng, lat: c.lat, zoom: Math.round(map.getZoom() * 100) / 100 }),
+          );
+        } catch {
+          /* privat */
+        }
+      }, 800);
+    });
+    map.once('idle', () => propsRef.current.onReady?.());
     map.once('load', () => {
       if (window.innerWidth < 900) {
         el.current
@@ -220,8 +256,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         propsRef.current.onMapError(msg);
     });
     map.on('click', (e) => {
-      const target = e.originalEvent.target as HTMLElement | null;
-      if (target?.closest('button.veh')) return;
+      // Fahrzeuge (WebGL-Marker) haben Vorrang vor Haltestellen
+      const vid = overlayRef.current?.hit(e.point);
+      if (vid) {
+        propsRef.current.onSelectVehicle(vid);
+        return;
+      }
       const f = map.queryRenderedFeatures(
         [
           [e.point.x - 10, e.point.y - 10],
@@ -241,6 +281,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       isVisible: () => true,
       onSelect: (id) => propsRef.current.onSelectVehicle(id),
       reducedMotion: propsRef.current.reducedMotion,
+      dark: propsRef.current.dark,
     });
 
     return () => {
@@ -307,8 +348,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       lines,
       isVisible: (v: AnimatedVehicle) => props.visibleLines.has(v.data.lineId),
       reducedMotion: props.reducedMotion,
+      dark: props.dark,
     });
-  }, [props.meta, props.visibleLines, props.reducedMotion]);
+  }, [props.meta, props.visibleLines, props.reducedMotion, props.dark]);
 
   useEffect(() => {
     overlayRef.current?.setSelected(props.selectedVehicle);

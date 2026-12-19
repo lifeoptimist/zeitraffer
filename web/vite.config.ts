@@ -41,7 +41,30 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
-            // Handy-Version: Fahrplandateien – erst Netz, offline aus dem Cache
+            // Handy-Version: Stand des Exports – kurz aufs Netz warten, sonst Cache
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin && url.pathname.endsWith('/data/version.json'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'dl-version',
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 2 },
+            },
+          },
+          {
+            // Versionierte Fahrplandateien (?v=Stand) ändern sich nie → sofort aus dem Cache
+            urlPattern: ({ url }) =>
+              url.origin === self.location.origin &&
+              /\/data\/[a-z]+\.json$/.test(url.pathname) &&
+              url.searchParams.has('v'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'dl-data-v',
+              expiration: { maxEntries: 9, maxAgeSeconds: 21 * 86400 },
+            },
+          },
+          {
+            // ohne Version (offline gestartet): Netz, sonst Cache
             urlPattern: ({ url }) =>
               url.origin === self.location.origin && /\/data\/[a-z]+\.json$/.test(url.pathname),
             handler: 'NetworkFirst',

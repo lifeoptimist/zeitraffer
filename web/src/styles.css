@@ -470,7 +470,25 @@ p {
   background: var(--late);
 }
 
-/* ---------- Fahrzeugmarker ----------
+/* ---------- Fahrzeugmarker (WebGL) ---------- */
+.vehicle-gl {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+/* unsichtbare Knöpfe für Tastatur und Screenreader */
+.vehicle-a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Fahrzeugmarker (Legende, frühere DOM-Marker) ----------
    Straßenbahn: eckig (wie ein Linienschild), Bus: rund. */
 .vehicle-layer {
   position: absolute;

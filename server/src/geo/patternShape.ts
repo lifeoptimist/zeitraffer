@@ -16,7 +16,8 @@ export interface PatternShape {
   quality: GeometryQuality;
 }
 
-export type RouteFn = (a: XY, b: XY) => XY[] | null;
+/** Weg von a nach b; `i` ist der Index des Abschnitts in der Fahrtvariante */
+export type RouteFn = (a: XY, b: XY, i: number) => XY[] | null;
 
 export function buildPatternShape(stops: XY[], route: RouteFn | null): PatternShape {
   const points: XY[] = [];
@@ -36,14 +37,14 @@ export function buildPatternShape(stops: XY[], route: RouteFn | null): PatternSh
 
   for (let i = 0; i < stops.length; i++) {
     if (i === 0) {
-      const firstPath = stops.length > 1 && route ? route(stops[0]!, stops[1]!) : null;
+      const firstPath = stops.length > 1 && route ? route(stops[0]!, stops[1]!, 0) : null;
       push(firstPath?.[0] ?? stops[0]!);
       stopDist.push(0);
       continue;
     }
     const a = stops[i - 1]!;
     const b = stops[i]!;
-    const path = route ? route(a, b) : null;
+    const path = route ? route(a, b, i - 1) : null;
     if (path && path.length >= 2) {
       // Den Startpunkt des Pfads nicht doppelt aufnehmen, falls er mit dem letzten Punkt übereinstimmt
       for (const p of path) push(p);
@@ -104,5 +105,18 @@ export function multiNetworkRouter(
     const pts = best ? best.points : null;
     cache.set(key, pts);
     return pts;
+  };
+}
+
+/** Probiert mehrere Routenfunktionen nacheinander (z. B. Stadtnetz, dann OSM) */
+export function chainRouters(...routers: (RouteFn | null)[]): RouteFn | null {
+  const rs = routers.filter((r): r is RouteFn => !!r);
+  if (!rs.length) return null;
+  return (a, b, i) => {
+    for (const r of rs) {
+      const p = r(a, b, i);
+      if (p && p.length >= 2) return p;
+    }
+    return null;
   };
 }

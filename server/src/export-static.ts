@@ -5,6 +5,7 @@
  *   <ziel>/data/meta.json     Linien, Haltestellen, Quellen
  *   <ziel>/data/network.json  Liniennetz (GeoJSON)
  *   <ziel>/data/version.json  Stand, Gültigkeit, Exportzeit
+ *   <ziel>/data/trips.txt     Fahrt-IDs (eine je Zeile) für den Echtzeit-Proxy
  * Lädt/baut die Datenbank vorher bei Bedarf (wie `npm run import`).
  *
  * --public: ohne Daten aus dem städtischen Liniennetz (Lizenz ungeklärt) –
@@ -17,6 +18,7 @@ import { loadModel } from './core/model.js';
 import { toRaw } from './core/modelData.js';
 import { buildMeta, buildNetwork } from './core/views.js';
 import { paths, updateSchedule } from './gtfs/updater.js';
+import { loadOsmLines } from './gtfs/osm.js';
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
@@ -26,7 +28,7 @@ async function main(): Promise<void> {
   const t0 = Date.now();
   const model = loadModel(paths.db());
   const isPublic = args.includes('--public');
-  if (isPublic) stripCityData(model);
+  if (isPublic) stripCityData(model, await loadOsmLines([]));
   const dir = path.join(out, 'data');
   await mkdir(dir, { recursive: true });
   const files: [string, unknown][] = [
@@ -51,6 +53,9 @@ async function main(): Promise<void> {
     await writeFile(path.join(dir, name), json);
     console.log(`${name}: ${(json.length / 1e6).toFixed(2)} MB`);
   }
+  const ids = [...model.trips.keys()].join('\n');
+  await writeFile(path.join(dir, 'trips.txt'), ids);
+  console.log(`trips.txt: ${(ids.length / 1e6).toFixed(2)} MB`);
   console.log(`Export nach ${dir} (${Date.now() - t0} ms)`);
 }
 

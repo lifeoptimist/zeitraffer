@@ -6,7 +6,15 @@
 import type { GeometryQuality, LineInfo, StopInfo } from '@dl/shared';
 import { type LonLat, Polyline, toXY } from '../geo/geo.js';
 import { type CalendarRow, ServiceCalendar } from './calendar.js';
-import { DEFAULT_DWELL, type EffectiveTimes, applyDwell, smoothTimes } from './trip.js';
+import { simplifyWithStops } from '../geo/simplify.js';
+import {
+  DEFAULT_DWELL,
+  type EffectiveTimes,
+  MOTION,
+  type Motion,
+  applyDwell,
+  smoothTimes,
+} from './trip.js';
 
 export interface Pattern {
   id: number;
@@ -33,6 +41,8 @@ export interface Trip {
   dropoff: Uint8Array;
   /** geglättete Zeiten mit Mindesthaltezeiten */
   eff: EffectiveTimes;
+  /** Anfahr-/Bremsverhalten des Verkehrsmittels */
+  motion: Motion;
   start: number;
   end: number;
 }
@@ -62,6 +72,8 @@ export interface Model {
   stations: StopInfo[];
   /** größte GTFS-Zeit, bestimmt wie viele Vortage geprüft werden müssen */
   maxTime: number;
+  /** false: Verläufe/Steige aus dem Liniennetz der Stadt fehlen (öffentlicher Export) */
+  cityData?: boolean;
 }
 
 /** Station eines Steigs (Elternhaltestelle, falls vorhanden) */
@@ -152,6 +164,7 @@ export function assembleModel(p: ModelParts): Model {
       pickup: Uint8Array.from(r.pickup),
       dropoff: Uint8Array.from(r.dropoff),
       eff,
+      motion: MOTION[route.mode],
       start: Math.min(arr[0]!, dep[0]!),
       end: Math.max(arr[arr.length - 1]!, dep[dep.length - 1]!),
     };
@@ -240,6 +253,8 @@ export interface RawModel {
   patterns: [number, string, string[], number[], number[], string, GeometryQuality][];
   /** [id, serviceId, patternId, headsign, times, extras?] */
   trips: [string, string, number, string, number[], RawTripExtras?][];
+  /** false: ohne Daten aus dem Liniennetz der Stadt (Handy lädt sie nach) */
+  cityData?: boolean;
 }
 
 interface RawTripExtras {
@@ -262,6 +277,7 @@ export function toRaw(m: Model): RawModel {
 
   return {
     format: 1,
+    cityData: m.cityData,
     version: m.version,
     importedAt: m.importedAt,
     validFrom: m.validFrom,
@@ -278,10 +294,12 @@ export function toRaw(m: Model): RawModel {
     calendar: [...m.calendar.rows()].map(([sid, c]) => [sid, c.days, c.start, c.end]),
     exceptions,
     patterns: [...patterns.values()].map((p) => {
+      // Verlauf vereinfachen (≤ 1 m Abweichung), Halte bleiben exakt
+      const simple = simplifyWithStops(p.coords, p.stopDist, 1.0);
       const deltas: number[] = [];
       let px = 0;
       let py = 0;
-      for (const [lon, lat] of p.coords) {
+      for (const [lon, lat] of simple.coords) {
         const x = round5(lon);
         const y = round5(lat);
         deltas.push(x - px, y - py);
@@ -293,7 +311,7 @@ export function toRaw(m: Model): RawModel {
         p.routeId,
         p.stopIds,
         deltas,
-        Array.from(p.stopDist, (d) => Math.round(d * 10)),
+        simple.stopDist.map((d) => Math.round(d * 10)),
         Array.from(p.segExact).join(''),
         p.quality,
       ];
@@ -378,7 +396,7 @@ export function fromRaw(raw: RawModel): Model {
       dropoff: ex?.d ?? new Uint8Array(n),
     };
   });
-  return assembleModel({
+  const model = assembleModel({
     version: raw.version,
     importedAt: raw.importedAt,
     validFrom: raw.validFrom,
@@ -397,4 +415,6 @@ export function fromRaw(raw: RawModel): Model {
     patterns,
     trips,
   });
+  model.cityData = raw.cityData;
+  return model;
 }

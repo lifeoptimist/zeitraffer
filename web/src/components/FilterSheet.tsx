@@ -200,10 +200,11 @@ export function FilterSheet({
           ) : (
             <p className="muted">
               Im Browser zeigt Dresden Live die Fahrzeuge nach Fahrplan. Echtzeit gibt es in der
-              Android-App.
+              Android-App oder mit einem eigenen Echtzeit-Proxy (siehe README).
             </p>
           )
-        ) : (
+        ) : null}
+        {
           <label className="switch-row">
             <span>
               <strong>TLMS-Funkdaten</strong>
@@ -224,7 +225,7 @@ export function FilterSheet({
               onChange={(e) => setTlms(e.target.checked)}
             />
           </label>
-        )}
+        }
 
         <dl className="legend">
           <div>
