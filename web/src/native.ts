@@ -6,6 +6,8 @@ interface NativeBridge {
   changeServer(): void;
   /** Liefert Positionen über window.dlNativeLocation */
   startLocation?(): void;
+  /** true: die App reicht den GTFS-RT-Feed mit CORS durch (Handy-Version) */
+  hasRealtimeProxy?(): boolean;
 }
 
 export const nativeApp: NativeBridge | undefined = (

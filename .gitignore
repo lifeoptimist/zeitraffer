@@ -7,3 +7,4 @@ web/test-results/
 web/playwright-report/
 coverage/
 static-data/
+web/public/data/

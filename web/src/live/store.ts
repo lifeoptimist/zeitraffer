@@ -8,6 +8,7 @@
  */
 import type { LiveSnapshot, LiveStatus, LiveVehicle } from '@dl/shared';
 import { decodeTrack } from '@dl/shared';
+import { LOCAL, localEngine } from '../local/engine';
 
 export interface AnimatedVehicle {
   data: LiveVehicle;
@@ -26,6 +27,8 @@ export interface StoreState {
   status: LiveStatus | null;
   lastSnapshot: number | null;
   vehicleCount: number;
+  /** Fehlertext, falls der Fahrplan (Handy-Version) nicht geladen werden kann */
+  error?: string;
   /** wird bei jedem Snapshot erhöht – für React-Abhängigkeiten */
   version: number;
 }
@@ -75,6 +78,14 @@ export class LiveStore {
   connect(tlms: boolean): void {
     this.tlms = tlms;
     this.es?.close();
+    if (LOCAL) {
+      this.set({ connection: this.state.lastSnapshot ? this.state.connection : 'connecting' });
+      localEngine.start(
+        (s) => this.ingest(s),
+        (msg) => this.set({ connection: 'lost', error: msg }),
+      );
+      return;
+    }
     const es = new EventSource(`/api/live${tlms ? '?tlms=1' : ''}`);
     this.es = es;
     this.set({ connection: this.state.lastSnapshot ? this.state.connection : 'connecting' });
@@ -102,7 +113,7 @@ export class LiveStore {
   }
 
   setTlms(on: boolean): void {
-    if (on !== this.tlms) this.connect(on);
+    if (on !== this.tlms && !LOCAL) this.connect(on);
   }
 
   /** Nach Pause (App im Hintergrund) neu verbinden, ohne Fehlermeldung zu zeigen */
@@ -112,6 +123,7 @@ export class LiveStore {
   }
 
   disconnect(): void {
+    if (LOCAL) localEngine.stop();
     this.es?.close();
     this.es = null;
     if (this.watchdog !== null) clearInterval(this.watchdog);
@@ -160,6 +172,7 @@ export class LiveStore {
     for (const id of this.vehicles.keys()) if (!seen.has(id)) this.vehicles.delete(id);
     this.set({
       connection: 'open',
+      error: undefined,
       status: s.status,
       lastSnapshot: recv,
       vehicleCount: s.vehicles.length,

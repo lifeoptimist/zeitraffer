@@ -1,4 +1,5 @@
 import type { Meta, StopDepartures, VehicleDetail } from '@dl/shared';
+import { DATA_URL, LOCAL, localEngine } from './local/engine';
 
 export class ApiError extends Error {
   constructor(
@@ -24,7 +25,24 @@ async function get<T>(url: string, signal?: AbortSignal): Promise<T> {
   return (await res.json()) as T;
 }
 
-export const api = {
+function orNotFound<T>(p: Promise<T | null>, what: string): Promise<T> {
+  return p.then((v) => {
+    if (v === null) throw new ApiError(`${what} nicht gefunden`, 404);
+    return v;
+  });
+}
+
+/** Handy-Version: statische Dateien + Fahrplan-Worker statt Server */
+const localApi = {
+  meta: (signal?: AbortSignal) => get<Meta>(`${DATA_URL}meta.json`, signal),
+  network: (signal?: AbortSignal) =>
+    get<GeoJSON.FeatureCollection>(`${DATA_URL}network.json`, signal),
+  vehicle: (id: string, _signal?: AbortSignal) => orNotFound(localEngine.vehicle(id), 'Fahrzeug'),
+  departures: (stopId: string, _signal?: AbortSignal) =>
+    orNotFound(localEngine.departures(stopId), 'Haltestelle'),
+};
+
+const remoteApi = {
   meta: (signal?: AbortSignal) => get<Meta>('/api/meta', signal),
   network: (signal?: AbortSignal) => get<GeoJSON.FeatureCollection>('/api/network', signal),
   vehicle: (id: string, signal?: AbortSignal) =>
@@ -32,3 +50,5 @@ export const api = {
   departures: (stopId: string, signal?: AbortSignal) =>
     get<StopDepartures>(`/api/stops/${encodeURIComponent(stopId)}/departures`, signal),
 };
+
+export const api = LOCAL ? localApi : remoteApi;

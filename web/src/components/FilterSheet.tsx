@@ -1,6 +1,7 @@
 import type { LineInfo, LiveStatus, Mode } from '@dl/shared';
 import { ago } from '../format';
 import { DEFAULT_FILTERS, type Filters } from '../hooks/prefs';
+import { LOCAL, realtimeSupported } from '../local/engine';
 import { nativeApp } from '../native';
 import { Icon, LineBadge } from './common';
 
@@ -12,9 +13,18 @@ interface Props {
   toggleFavorite(id: string): void;
   tlms: boolean;
   setTlms(on: boolean): void;
+  rtInterval: number;
+  setRtInterval(sec: number): void;
   status: LiveStatus | null;
   now: number;
 }
+
+const RT_INTERVALS: { sec: number; label: string }[] = [
+  { sec: 30, label: '30 s' },
+  { sec: 60, label: '1 min' },
+  { sec: 120, label: '2 min' },
+  { sec: 0, label: 'Aus' },
+];
 
 const MODES: { id: Mode; label: string }[] = [
   { id: 'tram', label: 'Straßenbahn' },
@@ -29,6 +39,8 @@ export function FilterSheet({
   toggleFavorite,
   tlms,
   setTlms,
+  rtInterval,
+  setRtInterval,
   status,
   now,
 }: Props) {
@@ -127,26 +139,57 @@ export function FilterSheet({
 
       <section className="field">
         <h3 className="section-title">Daten</h3>
-        <label className="switch-row">
-          <span>
-            <strong>TLMS-Funkdaten</strong>
-            <span className="muted block">
-              Experimentell. Genauere Straßenbahn-Positionen aus Funktelegrammen des
-              Community-Projekts tlm.solutions.
-              {tlms && status?.tlms
-                ? status.tlms.ok
-                  ? ` Verbunden · ${status.tlms.vehicles ?? 0} Fahrzeuge`
-                  : ` Nicht verfügbar: ${status.tlms.message ?? 'keine Daten'}`
-                : ''}
+        {LOCAL ? (
+          realtimeSupported() ? (
+            <fieldset className="field rt-field">
+              <legend className="switch-row-title">
+                <strong>Echtzeit abrufen</strong>
+                <span className="muted block">
+                  Jeder Abruf lädt etwa 5 MB (ganz Deutschland). Im Mobilfunk lieber seltener.
+                </span>
+              </legend>
+              <div className="segmented">
+                {RT_INTERVALS.map((o) => (
+                  <button
+                    key={o.sec}
+                    type="button"
+                    aria-pressed={rtInterval === o.sec}
+                    className={rtInterval === o.sec ? 'on' : ''}
+                    onClick={() => setRtInterval(o.sec)}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          ) : (
+            <p className="muted">
+              Im Browser zeigt Dresden Live die Fahrzeuge nach Fahrplan. Echtzeit gibt es in der
+              Android-App.
+            </p>
+          )
+        ) : (
+          <label className="switch-row">
+            <span>
+              <strong>TLMS-Funkdaten</strong>
+              <span className="muted block">
+                Experimentell. Genauere Straßenbahn-Positionen aus Funktelegrammen des
+                Community-Projekts tlm.solutions.
+                {tlms && status?.tlms
+                  ? status.tlms.ok
+                    ? ` Verbunden · ${status.tlms.vehicles ?? 0} Fahrzeuge`
+                    : ` Nicht verfügbar: ${status.tlms.message ?? 'keine Daten'}`
+                  : ''}
+              </span>
             </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={tlms}
-            onChange={(e) => setTlms(e.target.checked)}
-          />
-        </label>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={tlms}
+              onChange={(e) => setTlms(e.target.checked)}
+            />
+          </label>
+        )}
 
         <dl className="legend">
           <div>
@@ -167,12 +210,14 @@ export function FilterSheet({
             </dt>
             <dd>Schraffiert: keine Echtzeit, Position nach Fahrplan</dd>
           </div>
-          <div>
-            <dt>
-              <span className="legend-veh tlms">3</span>
-            </dt>
-            <dd>Grüner Punkt: Position aus TLMS-Funkdaten</dd>
-          </div>
+          {LOCAL ? null : (
+            <div>
+              <dt>
+                <span className="legend-veh tlms">3</span>
+              </dt>
+              <dd>Grüner Punkt: Position aus TLMS-Funkdaten</dd>
+            </div>
+          )}
         </dl>
 
         {status ? (
@@ -183,7 +228,7 @@ export function FilterSheet({
                 ? `${status.schedule.version ?? 'geladen'}`
                 : status.schedule.message}
             </li>
-            <li className={status.realtime.ok ? 'ok' : 'bad'}>
+            <li className={status.realtime.ok ? 'ok' : status.realtime.unsupported ? '' : 'bad'}>
               Echtzeit:{' '}
               {status.realtime.ok
                 ? `${status.realtime.tripsWithRealtime ?? 0} Fahrten, aktualisiert ${ago(status.realtime.updatedAt, now)}`
@@ -191,7 +236,7 @@ export function FilterSheet({
             </li>
           </ul>
         ) : null}
-        {nativeApp ? (
+        {nativeApp?.getServer() ? (
           <div className="switch-row server-row">
             <span>
               <strong>Server</strong>

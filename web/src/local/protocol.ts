@@ -1,0 +1,16 @@
+/** Nachrichten zwischen App und Fahrplan-Worker (Handy-Version ohne Server). */
+import type { LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
+
+export type WorkerRequest =
+  | { type: 'init'; modelUrl: string; realtime: boolean }
+  | { type: 'rtUnchanged'; fetchedAt: number }
+  | { type: 'rt'; buf: ArrayBuffer; fetchedAt: number }
+  | { type: 'rtError'; message: string }
+  | { type: 'call'; id: number; method: 'snapshot'; now: number }
+  | { type: 'call'; id: number; method: 'vehicle'; now: number; vehicleId: string }
+  | { type: 'call'; id: number; method: 'departures'; now: number; stopId: string };
+
+export type WorkerResponse =
+  | { type: 'ready'; trips: number; ms: number }
+  | { type: 'initError'; message: string }
+  | { type: 'result'; id: number; value: LiveSnapshot | VehicleDetail | StopDepartures | null };

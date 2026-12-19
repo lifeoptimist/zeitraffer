@@ -19,6 +19,7 @@ import {
   useWide,
 } from './hooks/prefs';
 import { liveStore } from './live/store';
+import { LOCAL, localEngine } from './local/engine';
 import { nativeApp } from './native';
 import { type MapHandle, MapView } from './map/MapView';
 
@@ -69,7 +70,9 @@ export function App() {
         setMetaError(
           e instanceof ApiError && e.status === 503
             ? 'Fahrplan wird vorbereitet …'
-            : 'Server nicht erreichbar',
+            : LOCAL
+              ? 'Fahrplandaten nicht erreichbar'
+              : 'Server nicht erreichbar',
         );
         hideSplash();
         timer = window.setTimeout(load, 5000);
@@ -90,6 +93,8 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => liveStore.setTlms(tlms), [tlms]);
+  const [rtInterval, setRtInterval] = usePersistent<number>('dl.rtInterval.v1', 60);
+  useEffect(() => localEngine.setRtInterval(rtInterval), [rtInterval]);
 
   // Im Hintergrund keine Live-Daten laden (spart Akku und Datenvolumen)
   const tlmsRef = useRef(tlms);
@@ -298,6 +303,7 @@ export function App() {
           connection={live.connection}
           status={live.status}
           lastSnapshot={live.lastSnapshot}
+          error={live.error}
           mapError={mapError}
           now={now}
         />
@@ -369,6 +375,8 @@ export function App() {
           toggleFavorite={toggleFavorite}
           tlms={tlms}
           setTlms={setTlms}
+          rtInterval={rtInterval}
+          setRtInterval={setRtInterval}
           status={live.status}
           now={now}
         />

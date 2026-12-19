@@ -1484,3 +1484,22 @@ input[role='switch']:checked::after {
   cursor: default;
   margin-top: 8px;
 }
+.rt-field {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.switch-row-title {
+  padding: 0;
+  margin-bottom: 10px;
+}
+.switch-row-title strong {
+  font-weight: 600;
+}
+.switch-row-title .muted {
+  font-size: 13.5px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.rt-field .segmented {
+  grid-template-columns: repeat(4, 1fr);
+}

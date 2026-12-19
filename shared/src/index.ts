@@ -60,7 +60,8 @@ export interface FeedStatus {
 
 export interface LiveStatus {
   schedule: FeedStatus & { version?: string; validUntil?: string };
-  realtime: FeedStatus & { tripsWithRealtime?: number };
+  /** unsupported: Echtzeit hier grundsätzlich nicht abrufbar (Browser ohne App) */
+  realtime: FeedStatus & { tripsWithRealtime?: number; unsupported?: boolean };
   tlms: FeedStatus & { enabled: boolean; vehicles?: number };
 }
 

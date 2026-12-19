@@ -6,6 +6,7 @@ interface Props {
   connection: ConnectionState;
   status: LiveStatus | null;
   lastSnapshot: number | null;
+  error?: string;
   mapError: boolean;
   now: number;
 }
@@ -14,9 +15,11 @@ interface Props {
  * Zeigt ehrlich an, wenn Daten fehlen oder veraltet sind. Pro Zustand eine
  * kurze, verständliche Meldung – die wichtigste zuerst.
  */
-export function StatusBanner({ connection, status, lastSnapshot, mapError, now }: Props) {
+export function StatusBanner({ connection, status, lastSnapshot, error, mapError, now }: Props) {
   const msgs: { tone: 'warn' | 'error' | 'info'; text: string }[] = [];
-  if (connection === 'lost') {
+  if (connection === 'lost' && error) {
+    msgs.push({ tone: 'error', text: `${error} Neuer Versuch läuft …` });
+  } else if (connection === 'lost') {
     msgs.push({
       tone: 'error',
       text: `Verbindung unterbrochen – Fahrzeuge zuletzt ${ago(lastSnapshot, now)} aktualisiert. Neuer Versuch läuft …`,
@@ -25,6 +28,11 @@ export function StatusBanner({ connection, status, lastSnapshot, mapError, now }
     msgs.push({
       tone: 'error',
       text: status.schedule.message ?? 'Fahrplan nicht verfügbar – keine Fahrzeuge.',
+    });
+  } else if (status?.realtime.unsupported) {
+    msgs.push({
+      tone: 'info',
+      text: 'Positionen nach Fahrplan. Echtzeit gibt es in der Android-App.',
     });
   } else if (status && !status.realtime.ok) {
     msgs.push({
