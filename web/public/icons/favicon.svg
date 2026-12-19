@@ -1,9 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>Dresden Live</title>
-  <rect width="512" height="512" rx="112" fill="#FFD500"/>
-  <!-- Strecke -->
-  <path d="M60 404 C 170 404, 190 300, 256 256 S 360 108, 452 108" fill="none" stroke="#111214" stroke-width="34" stroke-linecap="round"/>
-  <!-- Fahrzeug: Linienschild, freigestellt; Pfeil zeigt die Fahrtrichtung -->
-  <rect x="166" y="166" width="180" height="180" rx="38" fill="#111214" stroke="#FFD500" stroke-width="22"/>
-  <path d="M310 202 L 204 248 L 248 262 L 262 306 Z" fill="#FFD500" stroke="#FFD500" stroke-width="10" stroke-linejoin="round"/>
+  <title>Bimmel</title>
+  <rect width="512" height="512" rx="112" fill="#17130E"/>
+  <rect id="panel" x="96" y="96" width="320" height="320" rx="36" fill="#0D0A07"/>
+  <g id="dim" fill="#2A2117"><circle cx="336" cy="136" r="15"/><circle cx="216" cy="176" r="15"/><circle cx="256" cy="176" r="15"/><circle cx="296" cy="176" r="15"/><circle cx="216" cy="216" r="15"/><circle cx="256" cy="216" r="15"/><circle cx="296" cy="216" r="15"/><circle cx="336" cy="256" r="15"/><circle cx="216" cy="296" r="15"/><circle cx="256" cy="296" r="15"/><circle cx="296" cy="296" r="15"/><circle cx="216" cy="336" r="15"/><circle cx="256" cy="336" r="15"/><circle cx="296" cy="336" r="15"/><circle cx="336" cy="376" r="15"/></g>
+  <g id="lit" fill="#FFA726"><circle cx="176" cy="136" r="15"/><circle cx="216" cy="136" r="15"/><circle cx="256" cy="136" r="15"/><circle cx="296" cy="136" r="15"/><circle cx="176" cy="176" r="15"/><circle cx="336" cy="176" r="15"/><circle cx="176" cy="216" r="15"/><circle cx="336" cy="216" r="15"/><circle cx="176" cy="256" r="15"/><circle cx="216" cy="256" r="15"/><circle cx="256" cy="256" r="15"/><circle cx="296" cy="256" r="15"/><circle cx="176" cy="296" r="15"/><circle cx="336" cy="296" r="15"/><circle cx="176" cy="336" r="15"/><circle cx="336" cy="336" r="15"/><circle cx="176" cy="376" r="15"/><circle cx="216" cy="376" r="15"/><circle cx="256" cy="376" r="15"/><circle cx="296" cy="376" r="15"/></g>
 </svg>

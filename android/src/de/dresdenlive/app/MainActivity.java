@@ -40,7 +40,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Dresden Live als App: ein WebView mit der Web-App von GitHub Pages, die den
+ * Bimmel als App: ein WebView mit der Web-App von GitHub Pages, die den
  * Fahrplan selbst auf dem Handy rechnet. Den Echtzeit-Feed von gtfs.de holt die
  * App nativ und reicht ihn mit CORS-Header durch (der Feed selbst sendet keinen).
  * Optional kann ein eigener Dresden-Live-Server eingetragen werden.
@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
         applySystemBars();
 
         web = new WebView(this);
-        web.setBackgroundColor(isNight() ? 0xFF121417 : 0xFFF3F3F0);
+        web.setBackgroundColor(isNight() ? 0xFF14110D : 0xFFF4F1EA);
         setContentView(web);
 
         WebSettings s = web.getSettings();
@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
 
     private void applySystemBars() {
         boolean night = isNight();
-        int bg = night ? 0xFF121417 : 0xFFF3F3F0;
+        int bg = night ? 0xFF14110D : 0xFFF4F1EA;
         Window w = getWindow();
         w.setStatusBarColor(bg);
         w.setNavigationBarColor(bg);
@@ -426,7 +426,7 @@ public class MainActivity extends Activity {
         if (!ownServer) {
             return code == WebViewClient.ERROR_TIMEOUT
                     ? "Zeitüberschreitung. Ist das Handy online?"
-                    : "Dresden Live ist nicht erreichbar. Ist das Handy online?";
+                    : "Bimmel ist nicht erreichbar. Ist das Handy online?";
         }
         switch (code) {
             case WebViewClient.ERROR_HOST_LOOKUP:

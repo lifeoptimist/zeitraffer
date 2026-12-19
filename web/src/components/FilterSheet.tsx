@@ -1,8 +1,10 @@
+import { useSyncExternalStore } from 'react';
 import type { LineInfo, LiveStatus, Mode } from '@dl/shared';
 import { ago, duration } from '../format';
 import { DEFAULT_FILTERS, type Filters } from '../hooks/prefs';
 import { LOCAL, realtimeSupported } from '../local/engine';
 import { nativeApp } from '../native';
+import { rideStore } from '../ride/store';
 import { Icon, LineBadge } from './common';
 import type { GameState } from '../game/rules';
 
@@ -22,6 +24,7 @@ interface Props {
   bestGame: number | null;
   onStartGame(): void;
   onStopGame(): void;
+  onOpenStamps(): void;
 }
 
 const RT_INTERVALS: { sec: number; label: string }[] = [
@@ -53,7 +56,10 @@ export function FilterSheet({
   bestGame,
   onStartGame,
   onStopGame,
+  onOpenStamps,
 }: Props) {
+  const ride = useSyncExternalStore(rideStore.subscribe, rideStore.get);
+  const stampCount = Object.keys(ride.stamps).length;
   const toggleLine = (id: string) =>
     setFilters((f) => ({
       ...f,
@@ -93,6 +99,29 @@ export function FilterSheet({
             Umsteige-Rallye starten
           </button>
         )}
+      </section>
+
+      <section className="field" aria-label="Mitfahren und Stempelheft">
+        <h3 className="section-title">Mitfahren &amp; Stempelheft</h3>
+        <label className="switch-row">
+          <span>
+            <strong>Mitfahrt erkennen</strong>
+            <span className="muted block">
+              Erkennt über den Standort, in welcher Bahn oder welchem Bus du sitzt, und sammelt jede
+              gefahrene Linie im Stempelheft. Der Standort bleibt auf dem Gerät.
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={ride.auto}
+            onChange={(e) => rideStore.setAuto(e.target.checked)}
+          />
+        </label>
+        <button type="button" className="btn" onClick={onOpenStamps}>
+          <Icon name="stamp" size={18} />
+          Stempelheft ({stampCount} {stampCount === 1 ? 'Linie' : 'Linien'})
+        </button>
       </section>
 
       <fieldset className="field">
@@ -199,7 +228,7 @@ export function FilterSheet({
             </fieldset>
           ) : (
             <p className="muted">
-              Im Browser zeigt Dresden Live die Fahrzeuge nach Fahrplan. Echtzeit gibt es in der
+              Im Browser zeigt Bimmel die Fahrzeuge nach Fahrplan. Echtzeit gibt es in der
               Android-App oder mit einem eigenen Echtzeit-Proxy (siehe README).
             </p>
           )

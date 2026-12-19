@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Dresden Live</title>
+    <title>Bimmel</title>
     <meta
       name="description"
-      content="Straßenbahnen und Busse der DVB live auf der Karte von Dresden."
+      content="Bimmel: Dresdens Straßenbahnen, Busse und S-Bahnen live auf der Karte."
     />
-    <meta name="theme-color" content="#F3F3F0" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F4F1EA" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110D" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Dresden Live" />
+    <meta name="apple-mobile-web-app-title" content="Bimmel" />
     <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <style>
@@ -23,12 +23,12 @@
       body {
         margin: 0;
         height: 100%;
-        background: #f3f3f0;
+        background: #f4f1ea;
       }
       @media (prefers-color-scheme: dark) {
         html,
         body {
-          background: #121417;
+          background: #14110d;
         }
       }
       #splash {
@@ -72,6 +72,40 @@
         border-radius: 20px;
         animation: splash-in 0.5s ease-out both;
       }
+      .splash-in {
+        display: grid;
+        justify-items: center;
+        gap: 22px;
+      }
+      .splash-word {
+        width: 112px;
+        color: #a35f00;
+        animation: splash-word 0.9s steps(6, end) both;
+        animation-delay: 0.15s;
+      }
+      @media (prefers-color-scheme: dark) {
+        .splash-word {
+          color: #ffa726;
+        }
+      }
+      #splash.hidden .splash-word {
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+      /* Schriftzug baut sich spaltenweise auf wie auf der Anzeigetafel */
+      @keyframes splash-word {
+        from {
+          clip-path: inset(0 100% 0 0);
+        }
+        to {
+          clip-path: inset(0 0 0 0);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .splash-word {
+          animation: none;
+        }
+      }
       @keyframes splash-in {
         from {
           opacity: 0;
@@ -81,11 +115,14 @@
     </style>
   </head>
   <body>
-    <div id="splash" role="status" aria-label="Dresden Live wird geladen">
-      <img src="/icons/icon-192.png" alt="" width="88" height="88" />
+    <div id="splash" role="status" aria-label="Bimmel wird geladen">
+      <div class="splash-in">
+        <img src="/icons/icon-192.png" alt="" width="88" height="88" />
+        <svg class="splash-word" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 70" fill="currentColor"><title>Bimmel</title><circle cx="5" cy="5" r="4"/><circle cx="15" cy="5" r="4"/><circle cx="25" cy="5" r="4"/><circle cx="35" cy="5" r="4"/><circle cx="5" cy="15" r="4"/><circle cx="45" cy="15" r="4"/><circle cx="5" cy="25" r="4"/><circle cx="45" cy="25" r="4"/><circle cx="5" cy="35" r="4"/><circle cx="15" cy="35" r="4"/><circle cx="25" cy="35" r="4"/><circle cx="35" cy="35" r="4"/><circle cx="5" cy="45" r="4"/><circle cx="45" cy="45" r="4"/><circle cx="5" cy="55" r="4"/><circle cx="45" cy="55" r="4"/><circle cx="5" cy="65" r="4"/><circle cx="15" cy="65" r="4"/><circle cx="25" cy="65" r="4"/><circle cx="35" cy="65" r="4"/><circle cx="65" cy="5" r="4"/><circle cx="75" cy="5" r="4"/><circle cx="85" cy="5" r="4"/><circle cx="75" cy="15" r="4"/><circle cx="75" cy="25" r="4"/><circle cx="75" cy="35" r="4"/><circle cx="75" cy="45" r="4"/><circle cx="75" cy="55" r="4"/><circle cx="65" cy="65" r="4"/><circle cx="75" cy="65" r="4"/><circle cx="85" cy="65" r="4"/><circle cx="105" cy="5" r="4"/><circle cx="145" cy="5" r="4"/><circle cx="105" cy="15" r="4"/><circle cx="115" cy="15" r="4"/><circle cx="135" cy="15" r="4"/><circle cx="145" cy="15" r="4"/><circle cx="105" cy="25" r="4"/><circle cx="125" cy="25" r="4"/><circle cx="145" cy="25" r="4"/><circle cx="105" cy="35" r="4"/><circle cx="125" cy="35" r="4"/><circle cx="145" cy="35" r="4"/><circle cx="105" cy="45" r="4"/><circle cx="145" cy="45" r="4"/><circle cx="105" cy="55" r="4"/><circle cx="145" cy="55" r="4"/><circle cx="105" cy="65" r="4"/><circle cx="145" cy="65" r="4"/><circle cx="165" cy="5" r="4"/><circle cx="205" cy="5" r="4"/><circle cx="165" cy="15" r="4"/><circle cx="175" cy="15" r="4"/><circle cx="195" cy="15" r="4"/><circle cx="205" cy="15" r="4"/><circle cx="165" cy="25" r="4"/><circle cx="185" cy="25" r="4"/><circle cx="205" cy="25" r="4"/><circle cx="165" cy="35" r="4"/><circle cx="185" cy="35" r="4"/><circle cx="205" cy="35" r="4"/><circle cx="165" cy="45" r="4"/><circle cx="205" cy="45" r="4"/><circle cx="165" cy="55" r="4"/><circle cx="205" cy="55" r="4"/><circle cx="165" cy="65" r="4"/><circle cx="205" cy="65" r="4"/><circle cx="225" cy="5" r="4"/><circle cx="235" cy="5" r="4"/><circle cx="245" cy="5" r="4"/><circle cx="255" cy="5" r="4"/><circle cx="265" cy="5" r="4"/><circle cx="225" cy="15" r="4"/><circle cx="225" cy="25" r="4"/><circle cx="225" cy="35" r="4"/><circle cx="235" cy="35" r="4"/><circle cx="245" cy="35" r="4"/><circle cx="255" cy="35" r="4"/><circle cx="225" cy="45" r="4"/><circle cx="225" cy="55" r="4"/><circle cx="225" cy="65" r="4"/><circle cx="235" cy="65" r="4"/><circle cx="245" cy="65" r="4"/><circle cx="255" cy="65" r="4"/><circle cx="265" cy="65" r="4"/><circle cx="285" cy="5" r="4"/><circle cx="285" cy="15" r="4"/><circle cx="285" cy="25" r="4"/><circle cx="285" cy="35" r="4"/><circle cx="285" cy="45" r="4"/><circle cx="285" cy="55" r="4"/><circle cx="285" cy="65" r="4"/><circle cx="295" cy="65" r="4"/><circle cx="305" cy="65" r="4"/><circle cx="315" cy="65" r="4"/><circle cx="325" cy="65" r="4"/></svg>
+      </div>
     </div>
     <div id="root"></div>
-    <noscript>Dresden Live benötigt JavaScript.</noscript>
+    <noscript>Bimmel benötigt JavaScript.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

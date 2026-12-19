@@ -11,8 +11,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_CODE=${VERSION_CODE:-3}
-VERSION_NAME=${VERSION_NAME:-2.1}
+VERSION_CODE=${VERSION_CODE:-4}
+VERSION_NAME=${VERSION_NAME:-2.2}
 SDK=${ANDROID_SDK:-/usr/lib/android-sdk}
 ANDROID_JAR=${ANDROID_JAR:-$SDK/platforms/android-23/android.jar}
 BUILD_TOOLS=${BUILD_TOOLS:-$SDK/build-tools/debian}

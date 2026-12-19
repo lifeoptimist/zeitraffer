@@ -14,9 +14,9 @@ const svg = readFileSync(path.join(dir, 'favicon.svg'), 'utf8');
 const targets = [
   { file: 'icon-192.png', size: 192, pad: 0, bg: 'transparent' },
   { file: 'icon-512.png', size: 512, pad: 0, bg: 'transparent' },
-  // maskable: Motiv in der sicheren Zone (80 %), randlos gelb
-  { file: 'icon-maskable-512.png', size: 512, pad: 0.12, bg: '#FFD500', square: true },
-  { file: 'apple-touch-icon.png', size: 180, pad: 0, bg: '#FFD500', square: true },
+  // maskable: Motiv in der sicheren Zone (80 %), randlos dunkel
+  { file: 'icon-maskable-512.png', size: 512, pad: 0.12, bg: '#17130E', square: true },
+  { file: 'apple-touch-icon.png', size: 180, pad: 0, bg: '#17130E', square: true },
 ];
 
 // CHROMIUM_PATH erlaubt einen vorinstallierten Browser (z. B. in CI-Containern)

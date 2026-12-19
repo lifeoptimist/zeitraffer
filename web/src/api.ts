@@ -1,4 +1,4 @@
-import type { LineSchema, Meta, StopDepartures, VehicleDetail } from '@dl/shared';
+import type { LineSchema, Meta, ReachResult, StopDepartures, VehicleDetail } from '@dl/shared';
 import { LOCAL, dataUrl, localEngine } from './local/engine';
 
 export class ApiError extends Error {
@@ -44,6 +44,8 @@ const localApi = {
     orNotFound(localEngine.departures(stopId), 'Haltestelle'),
   lineSchema: (lineId: string, _signal?: AbortSignal) =>
     orNotFound(localEngine.schema(lineId), 'Linie'),
+  reach: (origin: [number, number], maxMin: number, _signal?: AbortSignal) =>
+    orNotFound(localEngine.reach(origin, maxMin), 'Fahrplan'),
 };
 
 const remoteApi = {
@@ -55,6 +57,8 @@ const remoteApi = {
     get<StopDepartures>(`/api/stops/${encodeURIComponent(stopId)}/departures`, signal),
   lineSchema: (lineId: string, signal?: AbortSignal) =>
     get<LineSchema>(`/api/lines/${encodeURIComponent(lineId)}/schema`, signal),
+  reach: (origin: [number, number], maxMin: number, signal?: AbortSignal) =>
+    get<ReachResult>(`/api/reach?lon=${origin[0]}&lat=${origin[1]}&min=${maxMin}`, signal),
 };
 
 export const api = LOCAL ? localApi : remoteApi;

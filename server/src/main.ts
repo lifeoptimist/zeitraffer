@@ -7,7 +7,7 @@ const service = new LiveService();
 const app = await buildApp(service, { logger: process.env.LOG_REQUESTS === '1' });
 
 await app.listen({ port: config.port, host: config.host });
-log.info(`Dresden Live Server läuft auf http://localhost:${config.port}`);
+log.info(`Bimmel Server läuft auf http://localhost:${config.port}`);
 await service.start();
 
 const shutdown = async (sig: string) => {

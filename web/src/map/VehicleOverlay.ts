@@ -351,6 +351,16 @@ class SpriteBatch {
 
 // ---------------------------------------------------------------- Overlay
 
+function hexRgb(hex: string | undefined): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
+  if (!m) return [0.36, 0.4, 0.44];
+  const n = parseInt(m[1]!, 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+/** Länge des Schweifs in ms Fahrzeit */
+const TAIL_MS = 30_000;
+
 function geoBearing(a: [number, number], b: [number, number]): number | null {
   const dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
   const dy = b[1] - a[1];
@@ -368,6 +378,8 @@ interface Drawn {
 /** Zustand je Fahrzeug, der nur für die Darstellung gebraucht wird */
 interface ViewState {
   shownBearing: number;
+  /** jüngste Positionen für den kleinen Schweif [lon, lat, t] */
+  hist?: [number, number, number][];
 }
 
 const WHITE: [number, number, number, number] = [1, 1, 1, 1];
@@ -573,7 +585,7 @@ export class VehicleOverlay {
   private draw(w: number, h: number, t: number, zoom: number, dt: number): void {
     const batch = this.batch!;
     const { lines, isVisible, dark } = this.opts;
-    const ring = dark ? '#121417' : '#FFFFFF';
+    const ring = dark ? '#14110D' : '#FFFFFF';
     const ink = dark ? '#F2F3F5' : '#111214';
     const mapBearing = this.map.getBearing();
     const lost = this.store.getState().connection === 'lost';
@@ -588,6 +600,7 @@ export class VehicleOverlay {
       y: number;
       b: number;
       sel: boolean;
+      hist?: [number, number, number][];
     }
     const items: Item[] = [];
     for (const [id, v] of this.store.vehicles) {
@@ -603,7 +616,25 @@ export class VehicleOverlay {
       if (!vs) this.view.set(id, (vs = { shownBearing: target }));
       const diff = ((target - vs.shownBearing + 540) % 360) - 180;
       vs.shownBearing = (vs.shownBearing + diff * (this.opts.reducedMotion ? 1 : k) + 360) % 360;
-      items.push({ v, x: p.x, y: p.y, b: vs.shownBearing, sel: id === this.selected });
+      // Verlauf für den Schweif (Sprünge nach neuer Meldung verwerfen)
+      if (!this.opts.reducedMotion && this.zoomClass !== 'far') {
+        const h = (vs.hist ??= []);
+        const last = h[h.length - 1];
+        if (!last || t - last[2] >= 250) {
+          if (last && Math.abs(pos[0] - last[0]) + Math.abs(pos[1] - last[1]) > 0.0012)
+            h.length = 0;
+          h.push([pos[0], pos[1], t]);
+        }
+        while (h.length && t - h[0]![2] > TAIL_MS) h.shift();
+      } else vs.hist = undefined;
+      items.push({
+        v,
+        x: p.x,
+        y: p.y,
+        b: vs.shownBearing,
+        sel: id === this.selected,
+        hist: vs.hist,
+      });
     }
     // weiter unten Liegendes oben zeichnen, Auswahl ganz oben
     items.sort((a, b) => (a.sel ? 1 : 0) - (b.sel ? 1 : 0) || a.y - b.y);
@@ -624,6 +655,61 @@ export class VehicleOverlay {
       const rel = it.b - mapBearing;
       const key = `${d.lineId}|${zc === 'far' ? 'f' : 'n'}|${d.source === 'schedule' ? 'h' : ''}`;
       const bw = bodyWidth(mode, zc === 'far' ? SIZE.far : SIZE.near);
+
+      // kleiner Schweif: verblassende Punkte entlang des zuletzt gefahrenen Wegs,
+      // fest in Bildschirmpixeln hinter dem Schild
+      if (it.hist && it.hist.length > 1 && d.state === 'moving' && !stale) {
+        const rgb = hexRgb(line?.color);
+        const dot = this.atlas.get('tail', 12, 12, (c) => {
+          c.beginPath();
+          c.arc(6, 6, 6, 0, Math.PI * 2);
+          c.fillStyle = '#fff';
+          c.fill();
+        });
+        const start = size * 0.45;
+        const len = zc === 'mid' ? 16 : 24;
+        const n = zc === 'mid' ? 6 : 8;
+        // Weg rückwärts in Pixeln
+        const pts: [number, number][] = [[it.x, it.y]];
+        let total = 0;
+        for (let i = it.hist.length - 1; i >= 0 && total < start + len; i--) {
+          const q = this.map.project([it.hist[i]![0], it.hist[i]![1]]);
+          const prev = pts[pts.length - 1]!;
+          const dd = Math.hypot(q.x - prev[0], q.y - prev[1]);
+          if (dd < 0.5) continue;
+          total += dd;
+          pts.push([q.x, q.y]);
+        }
+        const avail = Math.min(len, total - start);
+        if (avail > 4) {
+          let seg = 1;
+          let acc = 0;
+          for (let k = 0; k < n; k++) {
+            const f = k / (n - 1);
+            const target = start + f * avail;
+            while (seg < pts.length - 1) {
+              const sl = Math.hypot(
+                pts[seg]![0] - pts[seg - 1]![0],
+                pts[seg]![1] - pts[seg - 1]![1],
+              );
+              if (acc + sl >= target) break;
+              acc += sl;
+              seg++;
+            }
+            const p0 = pts[seg - 1]!;
+            const p1 = pts[seg]!;
+            const sl = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
+            const u = Math.max(0, Math.min(1, (target - acc) / sl));
+            const r = ((zc === 'mid' ? 3.2 : 4.2) * (1 - f * 0.6)) / 6;
+            batch.draw(dot, p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, r, 0, [
+              rgb[0],
+              rgb[1],
+              rgb[2],
+              0.7 * (1 - f) * alpha,
+            ]);
+          }
+        }
+      }
 
       // Auswahl- bzw. Fokusring
       if (it.sel || d.id === this.focused) {

@@ -166,7 +166,10 @@ export function Icon({
     | 'flag'
     | 'cube'
     | 'compass'
-    | 'schema';
+    | 'schema'
+    | 'walk'
+    | 'reach'
+    | 'stamp';
   size?: number;
 }) {
   const p = {
@@ -215,6 +218,25 @@ export function Icon({
         <g>
           <path d="M12 3l3.2 9H8.8z" fill="#D23B2F" />
           <path d="M12 21l-3.2-9h6.4z" fill="currentColor" opacity="0.45" />
+        </g>
+      )}
+      {name === 'walk' && (
+        <g {...p}>
+          <circle cx="13" cy="4.5" r="1.8" />
+          <path d="M10 21l2.2-6.5L15 17v4M9 11.5l3-3.5 3 3 3 1.5M12 8l-1.5 6.5" />
+        </g>
+      )}
+      {name === 'reach' && (
+        <g {...p}>
+          <circle cx="12" cy="12" r="9" strokeDasharray="2.5 2.5" />
+          <circle cx="12" cy="12" r="5" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+        </g>
+      )}
+      {name === 'stamp' && (
+        <g {...p}>
+          <rect x="4" y="4" width="16" height="16" rx="3" strokeDasharray="2.2 2" />
+          <path d="M8.5 12.5l2.5 2.5 4.5-5" />
         </g>
       )}
       {name === 'cube' && (

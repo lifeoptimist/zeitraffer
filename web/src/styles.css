@@ -1,7 +1,8 @@
 /* ==========================================================================
-   Dresden Live – Designsystem
-   Angelehnt an ÖPNV-Beschilderung: klare Grotesk, Schwarz/Weiß, Farbe nur
-   für Linien und Verspätungen, DVB-Gelb als Marke und für Fokus.
+   Bimmel – Designsystem
+   Warmes Papier bzw. warmes Schwarz, klare Grotesk, Farbe nur für Linien und
+   Verspätungen. Marke: Bernstein wie die Punktmatrix der Anzeigetafeln.
+   Zeiten und Abfahrten in Punktmatrix-Schrift (Doto).
    ========================================================================== */
 
 @import '@fontsource/barlow/400.css';
@@ -10,16 +11,23 @@
 @import '@fontsource/barlow/700.css';
 @import '@fontsource/barlow-semi-condensed/600.css';
 @import '@fontsource/barlow-semi-condensed/700.css';
+@import '@fontsource/doto/700.css';
+@import '@fontsource/doto/900.css';
 
 :root {
-  --yellow: #ffd500;
-  --on-yellow: #111214;
+  --yellow: #ffd500; /* nur Haltestellenschild (Verkehrszeichen) */
+  --brand: #ffa726;
+  --brand-ink: #17130e;
+  --brand-text: #a35f00; /* Bernstein als Schrift auf hellem Grund */
+  --board: #0f0c08;
+  --board-on: #ffa726;
+  --board-dim: rgba(255, 167, 38, 0.13);
 
-  --bg: #f3f3f0;
-  --surface: #ffffff;
-  --surface-2: #f4f4f2;
-  --surface-3: #e8e8e5;
-  --hairline: #e4e4e1;
+  --bg: #f4f1ea;
+  --surface: #fffdf8;
+  --surface-2: #f3efe7;
+  --surface-3: #e7e2d8;
+  --hairline: #e4ded3;
   --ink: #111214;
   --ink-2: #474c53;
   --ink-3: #6f747b;
@@ -50,6 +58,7 @@
 
   --font: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-cond: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
+  --font-dot: 'Doto', ui-monospace, monospace;
 
   font-family: var(--font);
   font-size: 16px;
@@ -65,11 +74,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121417;
-    --surface: #1a1d21;
-    --surface-2: #22252a;
-    --surface-3: #2c3036;
-    --hairline: #2a2d33;
+    --bg: #14110d;
+    --surface: #1c1813;
+    --surface-2: #25201a;
+    --surface-3: #2f2921;
+    --hairline: #2c261f;
+    --brand-text: #ffb54d;
     --ink: #f2f3f4;
     --ink-2: #c1c5ca;
     --ink-3: #8d939a;
@@ -132,7 +142,7 @@ p {
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--yellow);
+  box-shadow: 0 0 0 4px var(--brand);
   border-radius: var(--r-sm);
 }
 
@@ -267,7 +277,7 @@ p {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--yellow);
+  background: var(--brand);
   box-shadow: 0 0 0 2px var(--surface);
 }
 
@@ -620,7 +630,7 @@ p {
 }
 @media (prefers-color-scheme: dark) {
   .veh {
-    --ring: #121417;
+    --ring: #14110d;
   }
 }
 .veh .veh-label {
@@ -1897,4 +1907,372 @@ input[role='switch']:checked::after {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+/* ---------- Anzeigetafel (Punktmatrix, wie an der Haltestelle) ---------- */
+.dep-list.board {
+  margin: 0 -4px;
+  padding: 4px 0;
+  border-radius: 14px;
+  background-color: var(--board);
+  /* angedeutete, nicht leuchtende Punkte der Matrix */
+  background-image: radial-gradient(circle, var(--board-dim) 0.8px, transparent 1.3px);
+  background-size: 4px 4px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 167, 38, 0.08),
+    var(--elev-1);
+  color: var(--board-on);
+}
+.board .dep-row {
+  padding: 9px 12px;
+  grid-template-columns: 44px 1fr auto;
+}
+.board li + li .dep-row {
+  box-shadow: inset 0 1px 0 rgba(255, 167, 38, 0.1);
+}
+@media (hover: hover) {
+  .board .dep-row:hover {
+    background: rgba(255, 167, 38, 0.06);
+  }
+}
+.board .dep-row:active {
+  background: rgba(255, 167, 38, 0.08);
+}
+.board .dep-dest,
+.board .dep-when {
+  font-family: var(--font-dot);
+  font-weight: 900;
+  color: var(--board-on);
+  text-shadow: 0 0 7px rgba(255, 167, 38, 0.4);
+  letter-spacing: 0.02em;
+}
+.board .dep-dest {
+  font-size: 19px;
+}
+.board .dep-when {
+  font-size: 25px;
+}
+.board .dep-when small {
+  font-family: var(--font-dot);
+  color: var(--board-on);
+  font-size: 15px;
+  margin-left: 3px;
+}
+.board .dep-meta,
+.board .dep-clock,
+.board .dep-meta .fav-mark {
+  color: rgba(255, 190, 110, 0.7);
+}
+.board .tone-ok {
+  color: #7fe09a;
+}
+.board .tone-early {
+  color: #8fc0ff;
+}
+.board .tone-slight {
+  color: #ffc86b;
+}
+.board .tone-late {
+  color: #ff8a7f;
+}
+.board .tone-unknown {
+  color: rgba(255, 190, 110, 0.6);
+}
+.board .tag.warn {
+  color: #ffc86b;
+}
+.board .tag.danger {
+  color: #ff8a7f;
+}
+.board .dep-row.canceled .dep-dest,
+.board .dep-row.canceled .dep-when {
+  color: rgba(255, 167, 38, 0.45);
+  text-shadow: none;
+}
+.board .line-badge {
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6);
+}
+
+/* Zeiten im Fahrzeug-Sheet ebenfalls in Punktmatrix */
+.stop-time .time-main {
+  font-family: var(--font-dot);
+  font-weight: 900;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Schaffe ich die Bahn? ---------- */
+.stop-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0 4px;
+}
+.walk-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-right: auto;
+}
+.walk-tag {
+  font-weight: 700;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.walk-tag.relaxed {
+  color: #7fe09a;
+}
+.walk-tag.go {
+  color: #fff3d6;
+  animation: walk-blink 1.2s steps(2, jump-none) infinite;
+}
+.walk-tag.hurry {
+  color: #ffc86b;
+}
+.walk-tag.missed {
+  color: rgba(255, 190, 110, 0.45);
+  text-decoration: line-through;
+}
+@keyframes walk-blink {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walk-tag.go {
+    animation: none;
+  }
+}
+
+/* ---------- Mitfahrt ---------- */
+.ride-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 10px;
+  border-radius: var(--r);
+  background: var(--board);
+  color: var(--board-on);
+  box-shadow: var(--elev-2);
+}
+.ride-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.ride-main strong {
+  font-family: var(--font-dot);
+  font-weight: 900;
+  font-size: 17px;
+  text-shadow: 0 0 7px rgba(255, 167, 38, 0.4);
+}
+.ride-main span {
+  font-size: 13.5px;
+  color: rgba(255, 200, 130, 0.8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ride-x {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 167, 38, 0.12);
+  color: var(--board-on);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* ---------- Stempel ---------- */
+.stamp-toast {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--safe-top) + 90px);
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px 12px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--elev-2);
+  animation: toast-in 0.3s var(--ease) both;
+}
+.stamp-mark {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-dot);
+  font-weight: 900;
+  font-size: 22px;
+  color: var(--lc);
+  border: 3px double var(--lc);
+  transform: rotate(-12deg);
+  animation: stamp-in 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes stamp-in {
+  from {
+    transform: rotate(-30deg) scale(2.2);
+    opacity: 0;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+.stamp-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+  margin: 6px 0 14px;
+}
+.stamp-progress span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  border-radius: 3px;
+}
+.stamp-hint {
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.stamp-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 10px;
+}
+.stamp {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  border: 2px dashed var(--hairline);
+  color: var(--ink-4);
+}
+.stamp.got {
+  border: 3px double var(--lc);
+  color: var(--lc);
+  transform: rotate(var(--rot));
+  background: color-mix(in srgb, var(--lc) 7%, transparent);
+}
+.stamp-name {
+  font-family: var(--font-dot);
+  font-weight: 900;
+  font-size: 22px;
+  line-height: 1;
+}
+.stamp-date {
+  font-size: 10.5px;
+  font-weight: 600;
+  margin-top: 3px;
+  letter-spacing: 0.02em;
+}
+.stamp-count {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--lc);
+  color: #fff;
+  border-radius: 9px;
+  padding: 1px 5px;
+}
+
+/* ---------- Wohin komme ich? ---------- */
+.reach-panel {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(var(--safe-bottom) + 10px);
+  z-index: 25;
+  max-width: 420px;
+  display: grid;
+  gap: 10px;
+  padding: 14px 14px 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--elev-2);
+}
+.reach-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.reach-panel h2 {
+  margin: 0;
+  font-family: var(--font-dot);
+  font-weight: 900;
+  font-size: 22px;
+  color: var(--brand-text);
+}
+.reach-panel .muted {
+  font-size: 14px;
+}
+.reach-panel .footnote {
+  margin: 0;
+}
+.reach-legend {
+  display: flex;
+  gap: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.reach-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.reach-legend i {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+.reach-legend .b1 {
+  background: rgba(235, 120, 0, 0.6);
+}
+.reach-legend .b2 {
+  background: rgba(255, 160, 40, 0.45);
+}
+.reach-legend .b3 {
+  background: rgba(255, 200, 110, 0.35);
+}
+.reach-origin {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand);
+  border: 3px solid var(--brand-ink);
+  box-shadow: 0 0 0 3px rgba(255, 167, 38, 0.35);
+}
+@media (min-width: 900px) {
+  .reach-panel {
+    left: auto;
+    right: 70px;
+  }
 }

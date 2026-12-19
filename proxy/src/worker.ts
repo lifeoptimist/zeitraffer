@@ -1,5 +1,5 @@
 /**
- * Echtzeit-Proxy für die Browser-Version von Dresden Live.
+ * Echtzeit-Proxy für die Browser-Version von Bimmel.
  *
  * Der GTFS-RT-Feed von gtfs.de sendet keine CORS-Header, Browser dürfen ihn
  * daher nicht direkt laden. Dieser kleine Dienst holt den Feed, filtert ihn

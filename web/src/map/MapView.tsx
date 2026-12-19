@@ -3,6 +3,7 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LineInfo, Meta } from '@dl/shared';
 import { liveStore, type AnimatedVehicle } from '../live/store';
+import type { ReachImage } from '../reach/raster';
 import { ATTRIBUTION, buildStyle } from './style';
 import { VehicleOverlay } from './VehicleOverlay';
 
@@ -14,6 +15,10 @@ export interface MapHandle {
   togglePitch(): boolean;
   /** Karte nach Norden ausrichten und Neigung aufheben */
   resetNorth(): void;
+  /** Mittelpunkt der Karte */
+  center(): [number, number] | null;
+  /** Ausschnitt so wählen, dass das Rechteck sichtbar ist */
+  fitArea(coords: [number, number][]): void;
 }
 
 export interface GameMarkers {
@@ -33,6 +38,8 @@ interface Props {
   selectedStop: string | null;
   follow: boolean;
   userPos: [number, number] | null;
+  /** „Wohin komme ich?“: Bild und Startpunkt */
+  reach?: (ReachImage & { origin: [number, number] }) | null;
   /** Umsteige-Rallye: Ziel und Spielfigur (an Haltestelle oder im Fahrzeug) */
   game: GameMarkers | null;
   /** Vom Sheet verdeckter Bereich, damit Zentrierung im sichtbaren Teil passiert */
@@ -176,7 +183,7 @@ function addOverlayLayers(map: MlMap, dark: boolean) {
       filter: ['==', ['get', 'id'], ''],
       paint: {
         'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 10],
-        'circle-color': '#FFD500',
+        'circle-color': '#FFA726',
         'circle-stroke-color': dark ? '#14171C' : '#14171C',
         'circle-stroke-width': 2.5,
       },
@@ -424,6 +431,47 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     }
   }, [props.inset.bottom, props.inset.left]);
 
+  // „Wohin komme ich?“: Rasterbild unter den Linien, Startpunkt als Marker
+  const reachMarker = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    // styleTick > 0: Stil ist geladen (isStyleLoaded() ist auch beim Kachelnachladen false)
+    if (!map || styleTick === 0) return;
+    const r = props.reach;
+    const src = map.getSource('reach') as maplibregl.ImageSource | undefined;
+    if (!r) {
+      if (map.getLayer('reach')) map.removeLayer('reach');
+      if (src) map.removeSource('reach');
+      reachMarker.current?.remove();
+      reachMarker.current = null;
+      return;
+    }
+    if (src) src.updateImage({ url: r.url, coordinates: r.coords });
+    else {
+      map.addSource('reach', { type: 'image', url: r.url, coordinates: r.coords });
+      map.addLayer(
+        {
+          id: 'reach',
+          type: 'raster',
+          source: 'reach',
+          paint: {
+            'raster-opacity': 0.9,
+            'raster-resampling': 'linear',
+            'raster-fade-duration': 0,
+          },
+        },
+        map.getLayer('network-glow') ? 'network-glow' : 'network-line',
+      );
+    }
+    if (!reachMarker.current) {
+      const el = document.createElement('div');
+      el.className = 'reach-origin';
+      el.setAttribute('role', 'img');
+      el.setAttribute('aria-label', 'Startpunkt');
+      reachMarker.current = new maplibregl.Marker({ element: el }).setLngLat(r.origin).addTo(map);
+    } else reachMarker.current.setLngLat(r.origin);
+  }, [props.reach, styleTick]);
+
   // Standortpunkt
   useEffect(() => {
     const map = mapRef.current;
@@ -527,6 +575,21 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
           duration: propsRef.current.reducedMotion ? 0 : 700,
         });
         return on;
+      },
+      center() {
+        const c = mapRef.current?.getCenter();
+        return c ? [c.lng, c.lat] : null;
+      },
+      fitArea(coords) {
+        const map = mapRef.current;
+        if (!map || !coords.length) return;
+        const b = new maplibregl.LngLatBounds(coords[0], coords[0]);
+        for (const c of coords) b.extend(c);
+        map.fitBounds(b, {
+          padding: { top: 90, bottom: 260, left: 30, right: 30 },
+          maxZoom: 14,
+          duration: propsRef.current.reducedMotion ? 0 : 700,
+        });
       },
       resetNorth() {
         mapRef.current?.easeTo({

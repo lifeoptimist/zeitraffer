@@ -11,6 +11,7 @@ import {
   lineSchema,
   vehicleDetail,
 } from '../../../server/src/core/live';
+import { reachFrom } from '../../../server/src/core/reach';
 import { type Model, type RawModel, fromRaw, toRaw } from '../../../server/src/core/modelData';
 import { applyCityData } from '../../../server/src/core/cityShapes';
 import { buildNetwork, scheduleStatus } from '../../../server/src/core/views';
@@ -288,6 +289,8 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
         value = departures(model, currentRt(msg.now), msg.stopId, msg.now, TZ, 90, 30);
       else if (model && msg.method === 'schema')
         value = lineSchema(model, currentRt(msg.now), msg.lineId, msg.now, TZ);
+      else if (model && msg.method === 'reach')
+        value = reachFrom(model, currentRt(msg.now), msg.origin, msg.now, msg.maxMin, TZ);
       post({ type: 'result', id: msg.id, value } as WorkerResponse);
       break;
     }

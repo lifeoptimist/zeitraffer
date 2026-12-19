@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { LineInfo, Meta } from '@dl/shared';
+import type { LineInfo, Meta, ReachResult } from '@dl/shared';
 import { ApiError, api } from './api';
 import { BottomSheet } from './components/BottomSheet';
 import { Icon, LineBadge } from './components/common';
@@ -8,6 +8,9 @@ import { LineSchemaSheet } from './components/LineSchemaSheet';
 import { SearchBar } from './components/Search';
 import { StatusBanner } from './components/StatusBanner';
 import { UpdateHint } from './components/UpdateHint';
+import { RideBanner, StampBook, StampToast } from './components/RideUi';
+import { ReachPanel } from './components/ReachPanel';
+import { renderReach } from './reach/raster';
 import { StopSheet } from './components/StopSheet';
 import { VehicleSheet } from './components/VehicleSheet';
 import {
@@ -22,7 +25,8 @@ import {
 } from './hooks/prefs';
 import { liveStore } from './live/store';
 import { LOCAL, localEngine } from './local/engine';
-import { haptic, nativeApp } from './native';
+import { haptic } from './native';
+import { locationStore } from './location';
 import { type GameMarkers, type MapHandle, MapView } from './map/MapView';
 import { GameHud } from './game/GameHud';
 import { gameStore } from './game/store';
@@ -32,6 +36,7 @@ type Selection =
   | { kind: 'stop'; id: string }
   | { kind: 'filter' }
   | { kind: 'schema'; id: string }
+  | { kind: 'stamps' }
   | null;
 
 function hideSplash() {
@@ -56,14 +61,21 @@ export function App() {
   const [selection, setSelection] = useState<Selection>(null);
   const [follow, setFollow] = useState(false);
   const [highlight, setHighlight] = useState<string | null>(null);
-  const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [mapError, setMapError] = useState(false);
   const [camera, setCamera] = useState({ bearing: 0, pitch: 0 });
+  // „Wohin komme ich?“
+  const [reach, setReach] = useState<{
+    origin: [number, number];
+    label: string;
+    maxMin: number;
+    result: ReachResult | null;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
   const pitched = camera.pitch >= 10;
   const rotated = Math.abs(camera.bearing) >= 1;
   const mapRef = useRef<MapHandle>(null);
-  const watchId = useRef<number | null>(null);
 
   // Metadaten und Netz laden (mit Wiederholung, solange der Server den Fahrplan noch baut)
   useEffect(() => {
@@ -210,60 +222,70 @@ export function App() {
     setFollow(false);
   }, []);
 
-  const locate = () => {
-    // In der Android-App kommt der Standort nativ (WebView erlaubt ihn sonst nur über https)
-    if (nativeApp?.startLocation) {
-      let first = true;
-      window.dlNativeLocation = (lon, lat) => {
-        setUserPos([lon, lat]);
-        if (first) mapRef.current?.flyTo(lon, lat, 15);
-        first = false;
-      };
-      window.dlNativeLocationError = (code) =>
+  const fix = useSyncExternalStore(locationStore.subscribe, locationStore.getFix);
+  const userPos = useMemo<[number, number] | null>(() => (fix ? [fix.lon, fix.lat] : null), [fix]);
+  const flyOnFix = useRef(false);
+  useEffect(() => {
+    if (fix && flyOnFix.current) {
+      flyOnFix.current = false;
+      mapRef.current?.flyTo(fix.lon, fix.lat, 15);
+    }
+  }, [fix]);
+  useEffect(
+    () =>
+      locationStore.onError((code) =>
         setToast(
           code === 'denied'
             ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Einstellungen freigeben.'
             : code === 'off'
               ? 'Der Standort ist auf dem Gerät ausgeschaltet.'
-              : 'Standort konnte nicht ermittelt werden.',
-        );
-      if (userPos) mapRef.current?.flyTo(userPos[0], userPos[1], 15);
-      nativeApp.startLocation();
-      return;
-    }
-    if (!('geolocation' in navigator)) {
-      setToast('Standort wird von diesem Browser nicht unterstützt.');
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        const pos: [number, number] = [p.coords.longitude, p.coords.latitude];
-        setUserPos(pos);
-        mapRef.current?.flyTo(pos[0], pos[1], 15);
-        if (watchId.current === null) {
-          watchId.current = navigator.geolocation.watchPosition(
-            (q) => setUserPos([q.coords.longitude, q.coords.latitude]),
-            () => undefined,
-            { enableHighAccuracy: true, maximumAge: 10_000 },
-          );
-        }
-      },
-      (err) =>
-        setToast(
-          err.code === err.PERMISSION_DENIED
-            ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Einstellungen freigeben.'
-            : 'Standort konnte nicht ermittelt werden.',
+              : code === 'unsupported'
+                ? 'Standort wird von diesem Browser nicht unterstützt.'
+                : 'Standort konnte nicht ermittelt werden.',
         ),
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
-    );
-  };
-
-  useEffect(
-    () => () => {
-      if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
-    },
+      ),
     [],
   );
+  const startReach = useCallback((origin: [number, number], label: string) => {
+    setSelection(null);
+    setReach((r) => ({
+      origin,
+      label,
+      maxMin: r?.maxMin ?? 20,
+      result: null,
+      loading: true,
+      error: null,
+    }));
+    api
+      .reach(origin, 45)
+      .then((result) =>
+        setReach((r) => (r && r.origin === origin ? { ...r, result, loading: false } : r)),
+      )
+      .catch((e: Error) =>
+        setReach((r) =>
+          r && r.origin === origin ? { ...r, loading: false, error: e.message } : r,
+        ),
+      );
+  }, []);
+  const reachImage = useMemo(
+    () =>
+      reach?.result
+        ? (() => {
+            const img = renderReach(reach.result, reach.maxMin, dark);
+            return img ? { ...img, origin: reach.origin } : null;
+          })()
+        : null,
+    [reach?.result, reach?.maxMin, reach?.origin, dark],
+  );
+  useEffect(() => {
+    if (reachImage) mapRef.current?.fitArea(reachImage.coords);
+  }, [reachImage]);
+
+  const locate = () => {
+    if (userPos) mapRef.current?.flyTo(userPos[0], userPos[1], 15);
+    else flyOnFix.current = true;
+    locationStore.start();
+  };
 
   // Zurück-Taste der Android-App: erst Sheet schließen, dann Hervorhebung aufheben
   useEffect(() => {
@@ -292,6 +314,7 @@ export function App() {
     <div className={`app ${sheetOpen ? 'sheet-is-open' : ''} ${wide ? 'wide' : ''}`}>
       <MapView
         ref={mapRef}
+        reach={reachImage}
         onCamera={setCamera}
         meta={meta}
         network={network}
@@ -362,6 +385,13 @@ export function App() {
           </div>
         ) : null}
         <UpdateHint />
+        <RideBanner
+          lines={lineMap}
+          onOpen={(id) => {
+            selectVehicle(id);
+            setFollow(true);
+          }}
+        />
         <StatusBanner
           connection={live.connection}
           status={live.status}
@@ -393,6 +423,23 @@ export function App() {
       </div>
 
       <div className="fab-stack">
+        <button
+          type="button"
+          className={`fab ${reach ? 'on' : ''}`}
+          onClick={() => {
+            haptic(8);
+            if (reach) setReach(null);
+            else if (userPos) startReach(userPos, 'deinem Standort');
+            else {
+              const c = mapRef.current?.center();
+              if (c) startReach(c, 'Kartenmitte');
+            }
+          }}
+          aria-label={reach ? 'Erreichbarkeit ausblenden' : 'Wohin komme ich in x Minuten?'}
+          aria-pressed={!!reach}
+        >
+          <Icon name="reach" />
+        </button>
         {rotated ? (
           <button
             type="button"
@@ -467,6 +514,7 @@ export function App() {
             onSelectVehicle={selectVehicle}
             game={game}
             onPlan={(p) => (p ? gameStore.plan(p) : gameStore.cancelPlan())}
+            onReach={() => startReach([selectedStop.lon, selectedStop.lat], selectedStop.name)}
           />
         ) : null}
       </BottomSheet>
@@ -482,6 +530,31 @@ export function App() {
           />
         ) : null}
       </BottomSheet>
+
+      <BottomSheet
+        open={selection?.kind === 'stamps'}
+        label="Stempelheft"
+        onClose={close}
+        size="full"
+      >
+        {selection?.kind === 'stamps' ? <StampBook lines={meta?.lines ?? []} /> : null}
+      </BottomSheet>
+
+      <StampToast lines={lineMap} />
+
+      {reach && !selection ? (
+        <ReachPanel
+          label={reach.label}
+          maxMin={reach.maxMin}
+          loading={reach.loading}
+          error={reach.error}
+          count={
+            reach.result ? reach.result.points.filter((p) => p[2] < reach.maxMin).length : null
+          }
+          onMinutes={(m) => setReach((r) => (r ? { ...r, maxMin: m } : r))}
+          onClose={() => setReach(null)}
+        />
+      ) : null}
 
       <BottomSheet open={selection?.kind === 'filter'} label="Filter" onClose={close} size="full">
         <FilterSheet
@@ -499,6 +572,7 @@ export function App() {
           game={game}
           bestGame={gameView.best}
           onStartGame={startGame}
+          onOpenStamps={() => setSelection({ kind: 'stamps' })}
           onStopGame={() => {
             gameStore.stop();
             setToast('Spiel beendet.');

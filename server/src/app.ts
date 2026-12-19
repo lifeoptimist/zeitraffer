@@ -122,6 +122,19 @@ export async function buildApp(
     return s;
   });
 
+  app.get('/api/reach', async (req, reply) => {
+    const q = req.query as { lon?: string; lat?: string; min?: string };
+    const lon = Number(q.lon);
+    const lat = Number(q.lat);
+    const min = Math.min(60, Math.max(5, Number(q.min) || 30));
+    if (!Number.isFinite(lon) || !Number.isFinite(lat))
+      return reply.code(400).send({ error: 'lon und lat angeben' });
+    const r = service.reach([lon, lat], min);
+    if (!r) return reply.code(503).send({ error: 'Fahrplan wird geladen' });
+    reply.header('cache-control', 'no-store');
+    return r;
+  });
+
   app.get('/api/stops/:id/departures', async (req, reply) => {
     const { id } = req.params as { id: string };
     const { limit } = req.query as { limit?: string };

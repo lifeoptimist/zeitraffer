@@ -1,6 +1,6 @@
-# Dresden Live
+# Bimmel
 
-Live-Karte der DVB-Straßenbahnen und Stadtbusse in Dresden sowie der S-Bahn Dresden: eine Web-App (PWA, für das Handy
+**Bimmel** ist eine Live-Karte der DVB-Straßenbahnen und Stadtbusse in Dresden sowie der S-Bahn Dresden: eine Web-App (PWA, für das Handy
 gemacht). Jedes Fahrzeug fährt flüssig über die echte Streckenführung. Die Position wird aus
 Fahrplan und Echtzeit-Verspätung berechnet. Ein Fahrzeug zeigt Ziel, Verspätung und die nächsten
 Halte, eine Haltestelle ihre Abfahrten.
@@ -14,7 +14,10 @@ Halte, eine Haltestelle ihre Abfahrten.
   S-Bahn-Linien S1, S2, S3 und S8 auf der ganzen Strecke (Meißen, Schöna, Flughafen, Freiberg,
   Kamenz). Marker zeigen die Liniennummer in der Linienfarbe und eine Richtungsspitze:
   Straßenbahn eckig, Bus rund, S-Bahn als grünes „S“ in Pillenform.
-- Ruhige, eigene Kartengestaltung in Hell und Dunkel (folgt dem System), DVB-Gelb als Akzent.
+- Eigene Marke: Logo ist ein „B“ in Punktmatrix, Farbe Bernstein wie die Anzeigetafeln an den
+  Haltestellen, dazu warmes Papier (hell) bzw. warmes Schwarz (dunkel). Abfahrten erscheinen
+  als Anzeigetafel in Punktmatrix-Schrift. Hinter fahrenden Fahrzeugen läuft ein kleiner Schweif.
+- Ruhige, eigene Kartengestaltung in Hell und Dunkel (folgt dem System).
   Elbe und Grünflächen leicht betont, nachts leuchten die Linien dezent. Ab Zoom 15,5 zeigt die
   Karte Gebäude in 3D (Würfel-Knopf oder mit zwei Fingern neigen).
 - Fahrzeugmarker per WebGL: viele Fahrzeuge ohne Ruckeln, sanft drehende Richtungsspitze.
@@ -27,6 +30,18 @@ Halte, eine Haltestelle ihre Abfahrten.
   Datenquelle und „Folgen“ (Karte fährt mit).
 - **Haltestelle**: Abfahrten mit Steig, Verspätung, Ausfällen und sekundengenauem Countdown
   (unter 90 s). Ändert sich eine Verspätung, wird sie kurz hervorgehoben.
+- **Schaffe ich die Bahn?** Mit Standort zeigt die Haltestelle die Gehzeit dorthin und je Abfahrt
+  „los in 4 min“, „jetzt los“, „nur zügig“ oder „nicht zu schaffen“ (1,3 m/s, Umwegfaktor 1,3).
+- **Ich sitze in dieser Bahn.** Mit eingeschalteter Mitfahrt-Erkennung (unter *Ansicht*) erkennt
+  die App aus dem Standort, in welchem Fahrzeug man sitzt: Es muss über mindestens 25 s fast immer
+  in der Nähe sein, während man sich mindestens 150 m bewegt. Ein Banner zeigt Linie, Ziel und
+  nächsten Halt; ein Tipp öffnet die Fahrt mit „Folgen“.
+- **Stempelheft.** Jede Linie, mit der man mindestens 90 s und 500 m mitgefahren ist, bekommt
+  einen Stempel (mit Datum und Anzahl der Fahrten).
+- **Wohin komme ich in x Minuten?** Knopf rechts unten (ab Standort oder Kartenmitte) bzw. „Wohin
+  von hier?“ an einer Haltestelle. Die App berechnet ab jetzt alle Verbindungen mit Umsteigen und
+  Fußwegen (Connection Scan, mit Echtzeit) und färbt die Karte für 10, 20, 30 oder 45 Minuten in
+  drei Stufen ein.
 - Filter nach Verkehrsmittel und Linie, Favoriten (lokal im Browser gespeichert), Suche nach
   Haltestellen und Linien, „Mein Standort“.
 - **Ehrliche Datenlage**: Jedes Fahrzeug trägt seine Quelle: *Echtzeit* (Fahrplan plus gemeldete
@@ -35,6 +50,8 @@ Halte, eine Haltestelle ihre Abfahrten.
 - Barrierearm: Tastaturbedienung, ARIA-Beschriftungen, ausreichende Kontraste,
   `prefers-reduced-motion` wird respektiert.
 - Installierbar als PWA, mit eigenem Icon und Splash.
+- **Datenschutz:** Standort, Mitfahrten, Stempel, Favoriten und Spielstand bleiben auf dem Gerät
+  (localStorage) und werden nirgends hin gesendet.
 - **Mini-Spiel „Umsteige-Rallye“** (Start und Ende unter *Ansicht*): Start- und Zielhaltestelle
   werden zufällig gewählt, ohne gemeinsame Linie. Man wählt an der Haltestelle eine echte Abfahrt
   („Einsteigen“), ist eingestiegen, sobald das Fahrzeug laut Live-Daten abfährt, wählt im
@@ -44,7 +61,7 @@ Halte, eine Haltestelle ihre Abfahrten.
 
 ## Handy-Version ohne Server
 
-Für den Alltag braucht Dresden Live **keinen eigenen Server und keinen Rechner**:
+Für den Alltag braucht Bimmel **keinen eigenen Server und keinen Rechner**:
 
 1. Ein GitHub-Workflow (`.github/workflows/pages.yml`) baut jede Nacht den DVB-Fahrplanauszug und
    veröffentlicht ihn zusammen mit der Web-App auf GitHub Pages:
@@ -161,7 +178,9 @@ Bauen ohne Gradle und ohne Android Studio, nur mit den Kommandozeilenwerkzeugen:
 ```bash
 sudo apt install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange zip default-jdk
 android/build.sh            # → dist/dresden-live.apk
-node scripts/gen-android-icons.mjs   # Icons neu rendern (nur nach Änderung am Logo)
+node scripts/gen-logo.mjs            # Logo und Wortmarke (SVG) erzeugen
+CHROMIUM_PATH=… node scripts/gen-icons.mjs           # PWA-Icons
+CHROMIUM_PATH=… node scripts/gen-android-icons.mjs   # Android-Icons
 ```
 
 **Updates.** Die jeweils aktuelle APK liegt unter `web/public/app/` (mit `app.json`). Ist sie
@@ -297,7 +316,7 @@ gzip). Der Web Worker baut daraus dasselbe Modell wie der Server und liefert der
 
 **API.** `GET /api/live` (SSE, `?tlms=1` schaltet TLMS zu), `/api/meta`, `/api/network`
 (GeoJSON, ETag), `/api/vehicles/:id`, `/api/stops/:id/departures?limit=30`,
-`/api/lines/:id/schema`, `/api/status`, `/api/health`.
+`/api/lines/:id/schema`, `/api/reach?lon=&lat=&min=`, `/api/status`, `/api/health`.
 
 **Nicht umgesetzt.** Die VVO-WebAPI (Abfahrtsmonitor) ist inoffiziell und nennt keine Lizenz,
 deshalb nutzt die App sie nicht. Gelenkbusse und Doppeltraktionen lassen sich nicht anzeigen,
@@ -362,6 +381,13 @@ TLMS-Meldungen (höchstens 90 s alt) die berechnete Position der passenden Stra�
 
 **Hintergrund:** [kiliankoe/vvo](https://github.com/kiliankoe/vvo) dokumentiert die
 VVO-Schnittstellen.
+
+## Schriften
+
+Barlow und Doto (Punktmatrix) stehen unter der [SIL Open Font License 1.1](https://openfontlicense.org)
+und werden über `@fontsource` mit der App ausgeliefert. Die Punktmatrix-Optik ist den
+Fahrgastanzeigen nachempfunden; Logo, Name und Farben sind eigene Gestaltung und kein Zeichen der
+DVB oder des VVO.
 
 ## Lizenz des Codes
 

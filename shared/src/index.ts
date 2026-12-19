@@ -1,5 +1,5 @@
 /**
- * Gemeinsame Typen für Server und Client von Dresden Live.
+ * Gemeinsame Typen für Server und Client von Bimmel.
  * Alle Zeiten sind Unix-Millisekunden, Koordinaten [lon, lat] in WGS84.
  */
 
@@ -179,4 +179,16 @@ export interface LineSchema {
     delay: number | null;
     headsign: string;
   }[];
+}
+
+export * from './ride.js';
+
+/** „Wohin komme ich in x Minuten?“: erreichbare Haltestellen ab einem Ort */
+export interface ReachResult {
+  origin: [number, number];
+  /** Abfahrtszeit (Unix-ms) */
+  at: number;
+  maxMin: number;
+  /** je erreichbarer Haltestelle: [lon, lat, Minuten bis zur Ankunft] */
+  points: [number, number, number][];
 }

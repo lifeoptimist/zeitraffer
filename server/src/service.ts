@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import type { LiveSnapshot, LiveStatus, Meta } from '@dl/shared';
 import { config } from './config.js';
 import { buildVehicles, departures, lineSchema, vehicleDetail } from './core/live.js';
+import { reachFrom } from './core/reach.js';
 import { type Model, loadModel } from './core/model.js';
 import { buildMeta, buildNetwork, scheduleStatus } from './core/views.js';
 import { paths, scheduleDaily, updateSchedule } from './gtfs/updater.js';
@@ -153,6 +154,12 @@ export class LiveService {
   lineSchema(lineId: string, now = Date.now()) {
     return this.model
       ? lineSchema(this.model, this.rt.current(now), lineId, now, config.timezone)
+      : null;
+  }
+
+  reach(origin: [number, number], maxMin: number, now = Date.now()) {
+    return this.model
+      ? reachFrom(this.model, this.rt.current(now), origin, now, maxMin, config.timezone)
       : null;
   }
 
