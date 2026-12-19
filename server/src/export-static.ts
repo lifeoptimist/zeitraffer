@@ -1,0 +1,53 @@
+/**
+ * `npm run export -- <ziel>` – schreibt den Fahrplanauszug als statische Dateien
+ * für die Handy-Version (GitHub Pages):
+ *   <ziel>/data/model.json    kompaktes Modell (Format: core/modelData.ts)
+ *   <ziel>/data/meta.json     Linien, Haltestellen, Quellen
+ *   <ziel>/data/network.json  Liniennetz (GeoJSON)
+ *   <ziel>/data/version.json  Stand, Gültigkeit, Exportzeit
+ * Lädt/baut die Datenbank vorher bei Bedarf (wie `npm run import`).
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { loadModel } from './core/model.js';
+import { toRaw } from './core/modelData.js';
+import { buildMeta, buildNetwork } from './core/views.js';
+import { paths, updateSchedule } from './gtfs/updater.js';
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const out = path.resolve(args.find((a) => !a.startsWith('--')) ?? 'static-data');
+  if (!args.includes('--no-update')) console.log((await updateSchedule()).message);
+
+  const t0 = Date.now();
+  const model = loadModel(paths.db());
+  const dir = path.join(out, 'data');
+  await mkdir(dir, { recursive: true });
+  const files: [string, unknown][] = [
+    ['model.json', toRaw(model)],
+    ['meta.json', buildMeta(model)],
+    ['network.json', buildNetwork(model)],
+    [
+      'version.json',
+      {
+        version: model.version,
+        importedAt: model.importedAt,
+        validFrom: model.validFrom,
+        validUntil: model.validUntil,
+        exportedAt: Date.now(),
+        trips: model.trips.size,
+      },
+    ],
+  ];
+  for (const [name, data] of files) {
+    const json = JSON.stringify(data);
+    await writeFile(path.join(dir, name), json);
+    console.log(`${name}: ${(json.length / 1e6).toFixed(2)} MB`);
+  }
+  console.log(`Export nach ${dir} (${Date.now() - t0} ms)`);
+}
+
+main().catch((err: unknown) => {
+  console.error(err);
+  process.exit(1);
+});

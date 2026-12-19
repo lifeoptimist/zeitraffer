@@ -7,19 +7,14 @@ import type { LiveSnapshot, LiveStatus, Meta } from '@dl/shared';
 import { config } from './config.js';
 import { buildVehicles, departures, vehicleDetail } from './core/live.js';
 import { type Model, loadModel } from './core/model.js';
-import { localDateOf } from './core/time.js';
+import { buildMeta, buildNetwork, scheduleStatus } from './core/views.js';
 import { paths, scheduleDaily, updateSchedule } from './gtfs/updater.js';
-import { simplify, toLonLat, toXY } from './geo/geo.js';
 import { RealtimePoller } from './rt/realtime.js';
 import { TlmsClient } from './rt/tlms.js';
 import { errMsg } from './util/http.js';
 import { log } from './util/log.js';
 
-export const ATTRIBUTION = [
-  'Fahrplan: DELFI e.V. via gtfs.de',
-  'Echtzeit: gtfs.de (CC BY-SA 4.0), VVO (DL-DE->BY-2.0)',
-  'Liniennetz & Haltestellen: Landeshauptstadt Dresden',
-];
+export { ATTRIBUTION } from './core/views.js';
 
 export class LiveService {
   model: Model | null = null;
@@ -107,24 +102,13 @@ export class LiveService {
     const m = this.model;
     const rt = this.rt.status(now);
     const tl = this.tlms.status(now);
-    let scheduleOk = false;
-    let scheduleMsg: string | undefined;
-    if (!m) {
-      scheduleMsg = this.modelError ?? 'Fahrplan wird geladen …';
-    } else {
-      const today = localDateOf(now, config.timezone);
-      if (m.validUntil && today > m.validUntil)
-        scheduleMsg = 'Fahrplan abgelaufen – Aktualisierung fehlgeschlagen';
-      else scheduleOk = true;
-    }
     return {
-      schedule: {
-        ok: scheduleOk,
-        updatedAt: m?.importedAt ?? null,
-        message: scheduleMsg,
-        version: m?.version ?? undefined,
-        validUntil: m?.validUntil ? String(m.validUntil) : undefined,
-      },
+      schedule: scheduleStatus(
+        m,
+        now,
+        config.timezone,
+        this.modelError ?? 'Fahrplan wird geladen …',
+      ),
       realtime: {
         ok: rt.ok,
         updatedAt: rt.feedTime,
@@ -157,14 +141,7 @@ export class LiveService {
   }
 
   meta(): Meta | null {
-    const m = this.model;
-    if (!m) return null;
-    return {
-      lines: [...m.routes.values()].sort((a, b) => a.sort - b.sort),
-      stops: m.stations,
-      scheduleVersion: m.version,
-      attribution: ATTRIBUTION,
-    };
+    return this.model ? buildMeta(this.model) : null;
   }
 
   vehicle(id: string, now = Date.now()) {
@@ -179,52 +156,14 @@ export class LiveService {
       : null;
   }
 
-  /**
-   * Liniennetz als GeoJSON. Je Linie nur die häufigen Fahrtvarianten
-   * (≥ 10 % der Fahrten der Linie), vereinfacht auf 2 m.
-   */
+  /** Liniennetz als GeoJSON (zwischengespeichert, mit ETag) */
   network(): { etag: string; body: string } | null {
     const m = this.model;
     if (!m) return null;
     if (this.networkCache) return this.networkCache;
-    const counts = new Map<number, number>();
-    const byRoute = new Map<string, number>();
-    for (const t of m.tripList) {
-      counts.set(t.pattern.id, (counts.get(t.pattern.id) ?? 0) + 1);
-    }
-    const patterns = new Map<number, (typeof m.tripList)[number]['pattern']>();
-    for (const t of m.tripList) patterns.set(t.pattern.id, t.pattern);
-    for (const [pid, n] of counts) {
-      const r = patterns.get(pid)!.routeId;
-      byRoute.set(r, Math.max(byRoute.get(r) ?? 0, n));
-    }
-    const features: object[] = [];
-    const seen = new Set<string>();
-    for (const [pid, p] of patterns) {
-      const route = m.routes.get(p.routeId);
-      if (!route) continue;
-      if ((counts.get(pid) ?? 0) < 0.1 * (byRoute.get(p.routeId) ?? 0)) continue;
-      const pts = simplify(p.coords.map(toXY), 2).map((xy) => {
-        const [lon, lat] = toLonLat(xy);
-        return [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
-      });
-      const key = `${p.routeId}|${JSON.stringify(pts)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      features.push({
-        type: 'Feature',
-        properties: {
-          line: route.id,
-          name: route.name,
-          mode: route.mode,
-          color: route.color,
-          sort: route.sort,
-        },
-        geometry: { type: 'LineString', coordinates: pts },
-      });
-    }
-    const body = JSON.stringify({ type: 'FeatureCollection', features });
-    this.networkCache = { etag: `"net-${m.importedAt}-${features.length}"`, body };
+    const fc = buildNetwork(m);
+    const body = JSON.stringify(fc);
+    this.networkCache = { etag: `"net-${m.importedAt}-${fc.features.length}"`, body };
     return this.networkCache;
   }
 }

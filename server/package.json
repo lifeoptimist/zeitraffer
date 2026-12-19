@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch --clear-screen=false src/main.ts",
-    "build": "esbuild src/main.ts src/import-cli.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --packages=external --alias:@dl/shared=../shared/src/index.ts --sourcemap",
+    "build": "esbuild src/main.ts src/import-cli.ts src/export-static.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --packages=external --alias:@dl/shared=../shared/src/index.ts --sourcemap",
     "start": "node --disable-warning=ExperimentalWarning dist/main.js",
     "import": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/import-cli.ts",
     "test": "vitest run",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "export": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/export-static.ts"
   },
   "dependencies": {
     "@dl/shared": "*",
@@ -23,6 +24,7 @@
     "yauzl": "^3.2.0"
   },
   "devDependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/node": "^22.10.2",
     "@types/ws": "^8.5.13",
     "@types/yauzl": "^2.10.3",

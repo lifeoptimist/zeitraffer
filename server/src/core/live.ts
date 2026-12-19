@@ -11,8 +11,8 @@ import type {
 } from '@dl/shared';
 import { encodeTrack } from '@dl/shared';
 import { bearingXY, toLonLat, toXY } from '../geo/geo.js';
-import type { RealtimeSnapshot, TripRealtime } from '../rt/realtime.js';
-import type { Model, Trip } from './model.js';
+import type { RealtimeSnapshot, TripRealtime } from '../rt/decode.js';
+import type { Model, Trip } from './modelData.js';
 import {
   type Delays,
   type EffectiveTimes,

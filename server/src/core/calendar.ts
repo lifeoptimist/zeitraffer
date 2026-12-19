@@ -37,6 +37,14 @@ export class ServiceCalendar {
     return s;
   }
 
+  /** Rohdaten (für den statischen Export) */
+  rows(): Map<string, CalendarRow> {
+    return this.calendar;
+  }
+  exceptionRows(): Map<string, Map<number, number>> {
+    return this.exceptions;
+  }
+
   /** Letzter Tag, an dem überhaupt ein Dienst verkehrt */
   lastServiceDate(): number {
     let max = 0;
