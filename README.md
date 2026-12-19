@@ -26,6 +26,12 @@ Halte, eine Haltestelle ihre Abfahrten.
 - Barrierearm: Tastaturbedienung, ARIA-Beschriftungen, ausreichende Kontraste,
   `prefers-reduced-motion` wird respektiert.
 - Installierbar als PWA, mit eigenem Icon und Splash.
+- **Mini-Spiel „Umsteige-Rallye“** (Start und Ende unter *Ansicht*): Start- und Zielhaltestelle
+  werden zufällig gewählt, ohne gemeinsame Linie. Man wählt an der Haltestelle eine echte Abfahrt
+  („Einsteigen“), ist eingestiegen, sobald das Fahrzeug laut Live-Daten abfährt, wählt im
+  Fahrzeug den Ausstieg und steigt dort um. Am Ziel steigt man automatisch aus. Die Uhr läuft in
+  Echtzeit; Verspätungen und Ausfälle zählen mit. Spielstand und Bestzeit bleiben nur auf dem
+  Gerät (localStorage). Im Browser läuft das Spiel nach Fahrplan, in der Android-App mit Echtzeit.
 
 ## Handy-Version ohne Server
 

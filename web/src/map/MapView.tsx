@@ -12,6 +12,12 @@ export interface MapHandle {
   vehiclePosition(id: string): [number, number] | null;
 }
 
+export interface GameMarkers {
+  target: [number, number];
+  station: [number, number] | null;
+  vehicle: string | null;
+}
+
 interface Props {
   meta: Meta | null;
   network: GeoJSON.FeatureCollection | null;
@@ -23,6 +29,8 @@ interface Props {
   selectedStop: string | null;
   follow: boolean;
   userPos: [number, number] | null;
+  /** Umsteige-Rallye: Ziel und Spielfigur (an Haltestelle oder im Fahrzeug) */
+  game: GameMarkers | null;
   /** Vom Sheet verdeckter Bereich, damit Zentrierung im sichtbaren Teil passiert */
   inset: { bottom: number; left: number };
   onSelectVehicle(id: string): void;
@@ -350,6 +358,47 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       userMarker.current.setLngLat(props.userPos);
     }
   }, [props.userPos]);
+
+  // Spiel: Ziel-Fahne und Spielfigur
+  const targetMarker = useRef<maplibregl.Marker | null>(null);
+  const playerMarker = useRef<maplibregl.Marker | null>(null);
+  const gTarget = props.game?.target.join(',') ?? '';
+  const gStation = props.game?.station?.join(',') ?? '';
+  const gVehicle = props.game?.vehicle ?? '';
+  useEffect(() => {
+    const map = mapRef.current;
+    targetMarker.current?.remove();
+    targetMarker.current = null;
+    playerMarker.current?.remove();
+    playerMarker.current = null;
+    const game = propsRef.current.game;
+    if (!map || !game) return;
+    const flag = document.createElement('div');
+    flag.className = 'game-flag';
+    flag.setAttribute('role', 'img');
+    flag.setAttribute('aria-label', 'Ziel');
+    flag.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 21V4h11l-1.5 3.5L16 11H7v10z" fill="currentColor"/></svg>';
+    targetMarker.current = new maplibregl.Marker({ element: flag, anchor: 'bottom' })
+      .setLngLat(game.target)
+      .addTo(map);
+    const start =
+      game.station ?? (game.vehicle ? overlayRef.current?.positionOf(game.vehicle) : null);
+    if (!start) return;
+    const me = document.createElement('div');
+    me.className = `game-me ${game.vehicle ? 'riding' : ''}`;
+    me.setAttribute('role', 'img');
+    me.setAttribute('aria-label', 'Du');
+    playerMarker.current = new maplibregl.Marker({ element: me }).setLngLat(start).addTo(map);
+    if (!game.vehicle) return;
+    const vid = game.vehicle;
+    const t = window.setInterval(() => {
+      const p = overlayRef.current?.positionOf(vid);
+      if (p) playerMarker.current?.setLngLat(p);
+    }, 250);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gTarget, gStation, gVehicle, styleTick > 0]);
 
   useImperativeHandle(
     ref,

@@ -1,9 +1,10 @@
 import type { LineInfo, LiveStatus, Mode } from '@dl/shared';
-import { ago } from '../format';
+import { ago, duration } from '../format';
 import { DEFAULT_FILTERS, type Filters } from '../hooks/prefs';
 import { LOCAL, realtimeSupported } from '../local/engine';
 import { nativeApp } from '../native';
 import { Icon, LineBadge } from './common';
+import type { GameState } from '../game/rules';
 
 interface Props {
   lines: LineInfo[];
@@ -17,6 +18,10 @@ interface Props {
   setRtInterval(sec: number): void;
   status: LiveStatus | null;
   now: number;
+  game: GameState | null;
+  bestGame: number | null;
+  onStartGame(): void;
+  onStopGame(): void;
 }
 
 const RT_INTERVALS: { sec: number; label: string }[] = [
@@ -44,6 +49,10 @@ export function FilterSheet({
   setRtInterval,
   status,
   now,
+  game,
+  bestGame,
+  onStartGame,
+  onStopGame,
 }: Props) {
   const toggleLine = (id: string) =>
     setFilters((f) => ({
@@ -60,6 +69,31 @@ export function FilterSheet({
           <h2>Ansicht</h2>
         </div>
       </header>
+
+      <section className="field" aria-label="Spiel">
+        <h3 className="section-title">Spiel: Umsteige-Rallye</h3>
+        <p className="game-rules">
+          Du startest an einer zufälligen Haltestelle und musst zu einem Ziel, das keine Linie von
+          dort direkt anfährt. Wähle eine echte Abfahrt, steig ein, wenn die Bahn laut Live-Daten
+          abfährt, und steig unterwegs um. Die Uhr läuft in Echtzeit.
+          {bestGame !== null ? ` Deine Bestzeit: ${duration(bestGame)}.` : ''}
+        </p>
+        {game ? (
+          <div className="field-row">
+            <button type="button" className="btn" onClick={onStopGame}>
+              Spiel beenden
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onStartGame}>
+              Neue Aufgabe
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="btn btn-game" onClick={onStartGame}>
+            <Icon name="flag" size={18} />
+            Umsteige-Rallye starten
+          </button>
+        )}
+      </section>
 
       <fieldset className="field">
         <legend className="section-title">Verkehrsmittel</legend>

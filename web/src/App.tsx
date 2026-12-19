@@ -21,7 +21,9 @@ import {
 import { liveStore } from './live/store';
 import { LOCAL, localEngine } from './local/engine';
 import { nativeApp } from './native';
-import { type MapHandle, MapView } from './map/MapView';
+import { type GameMarkers, type MapHandle, MapView } from './map/MapView';
+import { GameHud } from './game/GameHud';
+import { gameStore } from './game/store';
 
 type Selection =
   { kind: 'vehicle'; id: string } | { kind: 'stop'; id: string } | { kind: 'filter' } | null;
@@ -36,6 +38,8 @@ export function App() {
   const wide = useWide();
   const now = useNow(5000);
   const live = useSyncExternalStore(liveStore.subscribe, liveStore.getState);
+  const gameView = useSyncExternalStore(gameStore.subscribe, gameStore.getState);
+  const game = gameView.game;
 
   const [meta, setMeta] = useState<Meta | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
@@ -122,6 +126,27 @@ export function App() {
   );
   const stopMap = useMemo(() => new Map((meta?.stops ?? []).map((s) => [s.id, s])), [meta]);
 
+  // Spiel: Meldungen als Toast, Haltestellennamen aus den Metadaten
+  useEffect(() => {
+    gameStore.configure({
+      onMessage: setToast,
+      name: (id) => stopMap.get(id)?.name ?? id,
+    });
+  }, [stopMap]);
+
+  const gameMarkers = useMemo<GameMarkers | null>(() => {
+    if (!game) return null;
+    const t = stopMap.get(game.targetId);
+    if (!t) return null;
+    const p = game.phase;
+    const at = p.kind === 'waiting' ? stopMap.get(p.at) : p.kind === 'won' ? t : undefined;
+    return {
+      target: [t.lon, t.lat],
+      station: at ? [at.lon, at.lat] : null,
+      vehicle: p.kind === 'riding' ? p.vehicleId : null,
+    };
+  }, [game, stopMap]);
+
   const visibleLines = useMemo(() => {
     const s = new Set<string>();
     for (const l of meta?.lines ?? []) {
@@ -158,6 +183,19 @@ export function App() {
     },
     [stopMap, meta],
   );
+
+  const startGame = () => {
+    const g = gameStore.start(meta?.stops ?? []);
+    if (!g) {
+      setToast('Keine passende Aufgabe gefunden.');
+      return;
+    }
+    setHighlight(null);
+    const a = stopMap.get(g.startId);
+    const b = stopMap.get(g.targetId);
+    setToast(`Neue Aufgabe: von ${a?.name ?? '?'} nach ${b?.name ?? '?'}`);
+    selectStop(g.startId);
+  };
 
   const close = useCallback(() => {
     setSelection(null);
@@ -256,6 +294,7 @@ export function App() {
         selectedStop={selection?.kind === 'stop' ? selection.id : null}
         follow={follow}
         userPos={userPos}
+        game={gameMarkers}
         inset={
           sheetOpen && selection?.kind !== 'filter'
             ? wide
@@ -309,6 +348,16 @@ export function App() {
           mapError={mapError}
           now={now}
         />
+        {game && meta ? (
+          <GameHud
+            game={game}
+            stops={stopMap}
+            lines={lineMap}
+            best={gameView.best}
+            onOpenStop={selectStop}
+            onOpenVehicle={selectVehicle}
+          />
+        ) : null}
         {!meta && metaError ? (
           <div className="banners" role="status">
             <div className="banner info">{metaError}</div>
@@ -349,6 +398,9 @@ export function App() {
             follow={follow}
             onToggleFollow={() => setFollow((f) => !f)}
             onSelectStop={selectStop}
+            game={game}
+            onPlan={(p) => (p ? gameStore.plan(p) : gameStore.cancelPlan())}
+            onAlight={gameStore.alightAt}
           />
         ) : null}
       </BottomSheet>
@@ -364,6 +416,8 @@ export function App() {
             lines={lineMap}
             favorites={favorites}
             onSelectVehicle={selectVehicle}
+            game={game}
+            onPlan={(p) => (p ? gameStore.plan(p) : gameStore.cancelPlan())}
           />
         ) : null}
       </BottomSheet>
@@ -381,6 +435,13 @@ export function App() {
           setRtInterval={setRtInterval}
           status={live.status}
           now={now}
+          game={game}
+          bestGame={gameView.best}
+          onStartGame={startGame}
+          onStopGame={() => {
+            gameStore.stop();
+            setToast('Spiel beendet.');
+          }}
         />
       </BottomSheet>
 

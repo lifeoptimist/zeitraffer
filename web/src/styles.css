@@ -1528,3 +1528,171 @@ input[role='switch']:checked::after {
   width: 32px;
   background: #00843d;
 }
+
+/* ---------- Umsteige-Rallye ---------- */
+.game-flag {
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: #e8590c;
+  border: 2.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.game-flag svg {
+  transform: rotate(45deg);
+}
+.game-me {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7048e8;
+  border: 3px solid #fff;
+  box-shadow:
+    0 0 0 6px rgba(112, 72, 232, 0.25),
+    0 1px 4px rgba(0, 0, 0, 0.35);
+  animation: game-pulse 1.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.game-me.riding {
+  width: 14px;
+  height: 14px;
+  border-width: 2.5px;
+}
+@keyframes game-pulse {
+  50% {
+    box-shadow:
+      0 0 0 11px rgba(112, 72, 232, 0.08),
+      0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game-me {
+    animation: none;
+  }
+}
+
+.game-hud {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
+  border: 0;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--elev-2);
+  font: inherit;
+  cursor: pointer;
+}
+.game-hud .game-hud-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #7048e8;
+  color: #fff;
+}
+.game-hud.won .game-hud-icon {
+  background: #2b8a3e;
+}
+.game-hud-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.game-hud-target {
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-hud-status {
+  font-size: 0.85rem;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.game-hud-time {
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  display: flex;
+  flex-direction: column;
+  font-size: 1.05rem;
+}
+.game-hud-time small {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: var(--ink-3);
+}
+
+.game-note {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(112, 72, 232, 0.1);
+  color: var(--ink);
+  font-size: 0.92rem;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.game-note .btn {
+  margin-left: auto;
+  flex: none;
+}
+.dep-item-game {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+.btn-game {
+  background: #7048e8;
+  color: #fff;
+  border-color: transparent;
+}
+.btn-game.btn-active,
+.btn-game[aria-pressed='true'] {
+  background: #2b8a3e;
+}
+.btn-sm {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 0.85rem;
+}
+.stop-row.game-row {
+  grid-template-columns: 20px 1fr auto auto;
+}
+.tag.game {
+  background: #e8590c;
+  color: #fff;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.game-rules {
+  margin: 4px 0 10px;
+  color: var(--ink-3);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+.field-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

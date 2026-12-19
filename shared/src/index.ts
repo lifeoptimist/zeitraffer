@@ -75,6 +75,8 @@ export interface LiveSnapshot {
 
 export interface UpcomingStop {
   stopId: string;
+  /** Station (Haltestelle) zum Steig */
+  stationId?: string;
   name: string;
   scheduled: number;
   predicted: number | null;

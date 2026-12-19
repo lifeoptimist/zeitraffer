@@ -12,7 +12,7 @@ import type {
 import { encodeTrack } from '@dl/shared';
 import { bearingXY, toLonLat, toXY } from '../geo/geo.js';
 import type { RealtimeSnapshot, TripRealtime } from '../rt/decode.js';
-import type { Model, Trip } from './modelData.js';
+import { type Model, type Trip, stationOf } from './modelData.js';
 import {
   type Delays,
   type EffectiveTimes,
@@ -280,6 +280,7 @@ export function vehicleDetail(
     const ref = predicted ?? scheduled;
     return {
       stopId: sid,
+      stationId: stationOf(model, sid),
       name: model.stops.get(sid)?.name ?? sid,
       scheduled,
       predicted: predicted !== null ? Math.round(predicted) : null,

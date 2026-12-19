@@ -4,15 +4,20 @@ import { api } from '../api';
 import { clock, delayLong, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton } from './common';
+import type { GameState, Plan } from '../game/rules';
 
 interface Props {
   stop: StopInfo;
   lines: Map<string, LineInfo>;
   favorites: string[];
   onSelectVehicle(id: string): void;
+  game: GameState | null;
+  onPlan(p: Plan | null): void;
 }
 
-export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
+export function StopSheet({ stop, lines, favorites, onSelectVehicle, game, onPlan }: Props) {
+  const here = game?.phase.kind === 'waiting' && game.phase.at === stop.id ? game.phase : null;
+  const isTarget = game?.phase.kind !== 'won' && game?.targetId === stop.id;
   const [data, setData] = useState<StopDepartures | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = useNow(10_000);
@@ -63,6 +68,16 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
         ))}
       </div>
 
+      {here ? (
+        <p className="game-note">
+          {here.plan
+            ? 'Du wartest hier. Sobald die Fahrt abfährt, bist du eingestiegen.'
+            : 'Du bist hier. Wähle eine Abfahrt und tippe auf „Einsteigen“.'}
+        </p>
+      ) : isTarget ? (
+        <p className="game-note">Das ist dein Ziel.</p>
+      ) : null}
+
       {stale ? (
         <p className="note warn">Abfahrten sind veraltet, die Aktualisierung ist fehlgeschlagen.</p>
       ) : null}
@@ -93,7 +108,7 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
                   : `${clock(t)} Uhr, ${d.realtime ? delayLong(d.delay) : 'ohne Echtzeit'}`
               }${d.platform ? `, Steig ${d.platform}` : ''}`;
               return (
-                <li key={d.vehicleId}>
+                <li key={d.vehicleId} className={here ? 'dep-item-game' : undefined}>
                   <button
                     type="button"
                     className={`dep-row ${d.canceled ? 'canceled' : ''}`}
@@ -137,6 +152,33 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
                       </span>
                     </span>
                   </button>
+                  {here && !d.canceled && t > now - 30_000 ? (
+                    here.plan?.vehicleId === d.vehicleId ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-game btn-active"
+                        aria-pressed="true"
+                        onClick={() => onPlan(null)}
+                      >
+                        Geplant
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-game"
+                        onClick={() =>
+                          onPlan({
+                            vehicleId: d.vehicleId,
+                            lineId: d.lineId,
+                            headsign: d.headsign,
+                            dep: t,
+                          })
+                        }
+                      >
+                        Einsteigen
+                      </button>
+                    )
+                  ) : null}
                 </li>
               );
             })}

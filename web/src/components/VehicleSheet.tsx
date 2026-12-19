@@ -5,6 +5,7 @@ import { clock, countdown, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
 import { liveStore } from '../live/store';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton, SourceLabel, sourceText } from './common';
+import type { GameState, Plan } from '../game/rules';
 
 interface Props {
   id: string;
@@ -12,9 +13,21 @@ interface Props {
   follow: boolean;
   onToggleFollow(): void;
   onSelectStop(stopId: string): void;
+  game: GameState | null;
+  onPlan(p: Plan | null): void;
+  onAlight(stationId: string | null): void;
 }
 
-export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }: Props) {
+export function VehicleSheet({
+  id,
+  lines,
+  follow,
+  onToggleFollow,
+  onSelectStop,
+  game,
+  onPlan,
+  onAlight,
+}: Props) {
   const [detail, setDetail] = useState<VehicleDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const now = useNow(5000);
@@ -49,6 +62,16 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
 
   const modeLabel = modeName(line?.mode);
 
+  // Spiel
+  const phase = game?.phase;
+  const riding = phase?.kind === 'riding' && phase.vehicleId === id ? phase : null;
+  const waiting = phase?.kind === 'waiting' ? phase : null;
+  const boardStop = waiting
+    ? upcoming.find((s) => (s.stationId ?? s.stopId) === waiting.at && !s.skipped)
+    : undefined;
+  const planned = waiting?.plan?.vehicleId === id;
+  const targetId = phase && phase.kind !== 'won' ? game?.targetId : undefined;
+
   return (
     <div className="vehicle-sheet">
       <header className="sheet-header">
@@ -79,7 +102,36 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
           <Icon name="follow" size={18} />
           {follow ? 'Folgt' : 'Folgen'}
         </button>
+        {waiting && detail && (boardStop || planned) ? (
+          <button
+            type="button"
+            className={`btn btn-game ${planned ? 'btn-active' : ''}`}
+            aria-pressed={planned}
+            onClick={() =>
+              onPlan(
+                planned || !boardStop
+                  ? null
+                  : {
+                      vehicleId: id,
+                      lineId: detail.lineId,
+                      headsign: detail.headsign,
+                      dep: boardStop.predicted ?? boardStop.scheduled,
+                    },
+              )
+            }
+          >
+            {planned ? 'Einstieg geplant' : `An ${boardStop?.name ?? ''} einsteigen`}
+          </button>
+        ) : null}
       </div>
+      {riding ? (
+        <p className="game-note">
+          Du fährst mit.{' '}
+          {riding.alightAt
+            ? 'Ausstieg ist gewählt.'
+            : 'Wähle unten, wo du aussteigst – am Ziel steigst du automatisch aus.'}
+        </p>
+      ) : null}
 
       {error && !detail ? (
         <EmptyState icon="offline" title="Fahrtdetails nicht verfügbar" text={error} />
@@ -95,22 +147,28 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
         <>
           <h3 className="section-title">Nächste Halte</h3>
           <ol className="stop-list" style={{ ['--lc' as string]: line?.color }}>
-            {upcoming.slice(0, 14).map((s, i) => {
+            {upcoming.slice(0, riding ? 60 : 14).map((s, i) => {
               const t = s.predicted ?? s.scheduled;
               const changed = s.predicted !== null && Math.abs(s.predicted - s.scheduled) >= 60_000;
+              const station = s.stationId ?? s.stopId;
+              const canAlight = riding && !s.skipped;
+              const alightHere = riding?.alightAt === station;
               return (
                 <li
                   key={`${s.stopId}-${i}`}
-                  className={`stop-row ${i === 0 ? 'next' : ''} ${s.skipped ? 'skipped' : ''}`}
+                  className={`stop-row ${i === 0 ? 'next' : ''} ${s.skipped ? 'skipped' : ''} ${
+                    canAlight ? 'game-row' : ''
+                  }`}
                 >
                   <span className="stop-line" aria-hidden="true" />
                   <button
                     type="button"
                     className="stop-name link"
-                    onClick={() => onSelectStop(s.stopId)}
+                    onClick={() => onSelectStop(s.stationId ?? s.stopId)}
                   >
                     {s.name}
                     {s.skipped ? <span className="tag">entfällt</span> : null}
+                    {station === targetId ? <span className="tag game">Ziel</span> : null}
                   </button>
                   <span className="stop-time">
                     <span>
@@ -121,6 +179,17 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
                     </span>
                     <span className="time-rel">{countdown(t, now)}</span>
                   </span>
+                  {canAlight ? (
+                    <button
+                      type="button"
+                      className={`btn btn-sm btn-game ${alightHere ? 'btn-active' : ''}`}
+                      aria-pressed={alightHere}
+                      aria-label={`In ${s.name} aussteigen`}
+                      onClick={() => onAlight(alightHere ? null : station)}
+                    >
+                      {alightHere ? 'Steige aus' : 'Aussteigen'}
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
