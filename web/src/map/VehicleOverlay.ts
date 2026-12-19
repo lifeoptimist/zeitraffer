@@ -71,7 +71,10 @@ export class VehicleOverlay {
   }
 
   update(opts: Partial<OverlayOptions>): void {
+    const linesChanged = opts.lines !== undefined && opts.lines !== this.opts.lines;
     this.opts = { ...this.opts, ...opts };
+    // Marker, die vor den Liniendaten entstanden sind, neu beschriften
+    if (linesChanged) for (const m of this.markers.values()) m.version = -1;
     this.storeVersion = -1; // Marker neu beschriften
   }
 

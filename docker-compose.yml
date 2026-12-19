@@ -1,0 +1,16 @@
+services:
+  dresden-live:
+    build: .
+    image: dresden-live
+    ports:
+      - '8787:8787'
+    environment:
+      # Zweite Datenquelle TLMS standardmäßig aus; Nutzer:innen können sie in der App zuschalten.
+      TLMS_ENABLED: '0'
+      TZ: Europe/Berlin
+    volumes:
+      - dresden-live-data:/data
+    restart: unless-stopped
+
+volumes:
+  dresden-live-data:

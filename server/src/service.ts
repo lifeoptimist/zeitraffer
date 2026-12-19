@@ -173,9 +173,9 @@ export class LiveService {
       : null;
   }
 
-  departures(stationId: string, now = Date.now()) {
+  departures(stationId: string, now = Date.now(), limit = 30) {
     return this.model
-      ? departures(this.model, this.rt.current(now), stationId, now, config.timezone)
+      ? departures(this.model, this.rt.current(now), stationId, now, config.timezone, 90, limit)
       : null;
   }
 

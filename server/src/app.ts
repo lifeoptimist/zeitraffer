@@ -116,7 +116,9 @@ export async function buildApp(
 
   app.get('/api/stops/:id/departures', async (req, reply) => {
     const { id } = req.params as { id: string };
-    const d = service.departures(id);
+    const { limit } = req.query as { limit?: string };
+    const n = Math.min(100, Math.max(1, Number(limit) || 30));
+    const d = service.departures(id, Date.now(), n);
     if (!d) return reply.code(404).send({ error: 'Haltestelle nicht gefunden' });
     reply.header('cache-control', 'no-store');
     return d;

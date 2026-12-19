@@ -3,7 +3,7 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LineInfo, Meta } from '@dl/shared';
 import { liveStore, type AnimatedVehicle } from '../live/store';
-import { buildStyle } from './style';
+import { ATTRIBUTION, buildStyle } from './style';
 import { VehicleOverlay } from './VehicleOverlay';
 
 export interface MapHandle {
@@ -175,7 +175,9 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     map.addControl(
       new maplibregl.AttributionControl({
         compact: true,
+        // Kartenquelle fest eintragen, damit sie auch ohne geladene Kacheln sichtbar bleibt
         customAttribution: [
+          ATTRIBUTION,
           'Fahrplan: <a href="https://gtfs.de" target="_blank" rel="noopener">DELFI e.V. / gtfs.de</a>',
           'Echtzeit: <a href="https://gtfs.de/de/realtime/" target="_blank" rel="noopener">gtfs.de</a> (CC BY-SA 4.0)',
           'Liniennetz: <a href="https://kommisdd.dresden.de/net4/public/ogcapi/" target="_blank" rel="noopener">Landeshauptstadt Dresden</a>',

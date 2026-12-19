@@ -55,6 +55,8 @@ describe('API', () => {
     expect(dep.statusCode).toBe(200);
     expect(dep.json().departures.length).toBeGreaterThan(0);
     expect((await app.inject('/api/stops/nix/departures')).statusCode).toBe(404);
+    const one = await app.inject('/api/stops/S0/departures?limit=1');
+    expect(one.json().departures.length).toBe(1);
   });
 
   it('liefert das Liniennetz mit ETag', async () => {

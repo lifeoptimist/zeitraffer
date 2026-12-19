@@ -76,7 +76,7 @@ export function buildStyle(dark: boolean): StyleSpecification {
     name: dark ? 'Dresden Live dunkel' : 'Dresden Live hell',
     glyphs: GLYPHS,
     sources: {
-      omt: { type: 'vector', url: TILE_SOURCE, attribution: ATTRIBUTION },
+      omt: { type: 'vector', url: TILE_SOURCE },
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': c.bg } },
