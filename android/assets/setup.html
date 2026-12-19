@@ -240,13 +240,14 @@
         <p class="lead" id="error-msg"></p>
         <p class="server" id="error-server"></p>
         <button class="primary" id="retry" type="button">Erneut versuchen</button>
-        <button class="secondary" id="change" type="button">Server ändern</button>
+        <button class="secondary" id="change" type="button">Server-Einstellungen</button>
       </section>
 
       <section id="setup" hidden>
-        <h1>Server verbinden</h1>
+        <h1>Eigener Server</h1>
         <p class="lead">
-          Die App zeigt die Live-Daten deines eigenen Dresden-Live-Servers. Gib dessen Adresse ein.
+          Dresden Live braucht normalerweise keinen Server. Wer selbst einen betreibt (etwa für
+          TLMS-Funkdaten), kann hier dessen Adresse eintragen.
         </p>
         <form id="form" novalidate>
           <label for="server">Server-Adresse</label>
@@ -262,6 +263,7 @@
           />
           <p class="status" id="status" role="status" aria-live="polite"></p>
           <button class="primary" id="connect" type="submit">Verbinden</button>
+          <button class="secondary" id="standalone" type="button">Ohne eigenen Server nutzen</button>
         </form>
 
         <div class="help">
@@ -293,7 +295,8 @@
 
         if (mode === 'error') {
           $('error').hidden = false;
-          $('error-msg').textContent = q.get('msg') || 'Der Server ist nicht erreichbar.';
+          $('error-msg').textContent =
+            q.get('msg') || (server ? 'Der Server ist nicht erreichbar.' : 'Keine Internetverbindung.');
           $('error-server').textContent = server;
           $('retry').onclick = function () {
             $('retry').disabled = true;
@@ -323,6 +326,10 @@
           setTimeout(function () {
             app && app.save(pending);
           }, 600);
+        };
+
+        $('standalone').onclick = function () {
+          app && app.useDefault();
         };
 
         $('form').onsubmit = function (e) {

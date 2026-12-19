@@ -1,5 +1,6 @@
 /** Nachrichten zwischen App und Fahrplan-Worker (Handy-Version ohne Server). */
 import type { LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
+import type { FeatureCollection } from 'geojson';
 
 export type WorkerRequest =
   | { type: 'init'; modelUrl: string; realtime: boolean }
@@ -13,4 +14,6 @@ export type WorkerRequest =
 export type WorkerResponse =
   | { type: 'ready'; trips: number; ms: number }
   | { type: 'initError'; message: string }
+  /** Liniennetz der Stadt angewendet: neue Netzlinien für die Karte */
+  | { type: 'network'; network: FeatureCollection; info: string }
   | { type: 'result'; id: number; value: LiveSnapshot | VehicleDetail | StopDepartures | null };

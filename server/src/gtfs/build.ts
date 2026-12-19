@@ -6,7 +6,7 @@ import { rename, rm } from 'node:fs/promises';
 import { DatabaseSync } from '../util/sqlite.js';
 import { parse } from 'csv-parse/sync';
 import type { Mode } from '@dl/shared';
-import { type XY, dist, toLonLat, toXY } from '../geo/geo.js';
+import { type XY, toLonLat, toXY } from '../geo/geo.js';
 import { Network } from '../geo/network.js';
 import { buildPatternShape, networkRouter } from '../geo/patternShape.js';
 import { parseGtfsTime } from '../core/time.js';
@@ -20,7 +20,7 @@ import {
   lineSort,
   textColorFor,
 } from './dvb.js';
-import type { OgcLines, OgcPlatform } from './ogc.js';
+import { type OgcLines, platformMatcher } from '../geo/cityNet.js';
 import { ZipReader } from './zip.js';
 
 type Row = Record<string, string>;
@@ -315,33 +315,4 @@ export async function buildDatabaseAtomic(
   return stats;
 }
 
-/**
- * Ordnet einem GTFS-Steig die Steignummer aus dem städtischen Kataster zu.
- * Die Namen sind in beiden Quellen unterschiedlich abgekürzt, deshalb:
- * nächster Katastersteig bis 12 m unabhängig vom Namen, sonst gleicher
- * (normalisierter) Name bis 40 m.
- */
-export function platformMatcher(
-  platforms: OgcPlatform[],
-): (name: string, lon: number, lat: number) => string | null {
-  const norm = (n: string) =>
-    n
-      .toLowerCase()
-      .replace(/str(\.|\b)/g, 'straße')
-      .replace(/pl(\.|\b)/g, 'platz')
-      .replace(/[^a-zäöüß0-9]/g, '');
-  const items = platforms.map((p) => ({ ...p, key: norm(p.name), xy: toXY([p.lon, p.lat]) }));
-  return (name, lon, lat) => {
-    const here = toXY([lon, lat]);
-    const key = norm(name);
-    let near: { d: number; steig: string } | null = null;
-    let named: { d: number; steig: string } | null = null;
-    for (const c of items) {
-      const d = dist(c.xy, here);
-      if (d > 40) continue;
-      if (d <= 12 && (!near || d < near.d)) near = { d, steig: c.steig };
-      if (c.key === key && (!named || d < named.d)) named = { d, steig: c.steig };
-    }
-    return (near ?? named)?.steig ?? null;
-  };
-}
+export { platformMatcher } from '../geo/cityNet.js';

@@ -95,6 +95,8 @@ export function App() {
   useEffect(() => liveStore.setTlms(tlms), [tlms]);
   const [rtInterval, setRtInterval] = usePersistent<number>('dl.rtInterval.v1', 60);
   useEffect(() => localEngine.setRtInterval(rtInterval), [rtInterval]);
+  // Handy-Version: echtes Liniennetz, sobald es aus den Daten der Stadt berechnet ist
+  useEffect(() => (LOCAL ? localEngine.onNetwork(setNetwork) : undefined), []);
 
   // Im Hintergrund keine Live-Daten laden (spart Akku und Datenvolumen)
   const tlmsRef = useRef(tlms);

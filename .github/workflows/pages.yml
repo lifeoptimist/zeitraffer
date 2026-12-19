@@ -1,0 +1,71 @@
+# Baut jede Nacht den Dresdner Fahrplanauszug und veröffentlicht die
+# Handy-Version (Web-App, die alles selbst rechnet) auf GitHub Pages.
+# Einmalig nötig: Repository-Einstellungen → Pages → Source: „GitHub Actions“.
+name: Pages
+
+on:
+  schedule:
+    - cron: '17 2 * * *' # täglich ~03:17/04:17 Uhr Ortszeit
+  workflow_dispatch:
+  push:
+    branches: [ccr-5004407d-axzq2n, main]
+    paths-ignore: ['android/**', '**/*.md', 'docs/**']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test --workspace server
+
+      # GTFS-Archiv (~300 MB) zwischenspeichern: dann reicht eine bedingte
+      # Anfrage (304), solange gtfs.de nichts Neues hat.
+      - uses: actions/cache@v4
+        with:
+          path: data
+          key: gtfs-${{ github.run_id }}
+          restore-keys: gtfs-
+
+      - name: Fahrplan bauen und exportieren
+        # --public: ohne das Liniennetz der Stadt (Lizenz ungeklärt), das Handy lädt es selbst
+        run: npm run export --workspace server -- ../web/public --public
+
+      - name: Web-App bauen (Handy-Version)
+        run: npm run build --workspace web
+        env:
+          VITE_BACKEND: local
+          BASE_PATH: /${{ github.event.repository.name }}/
+
+      - run: touch web/dist/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

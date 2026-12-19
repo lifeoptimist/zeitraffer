@@ -25,6 +25,43 @@ Halte, eine Haltestelle ihre Abfahrten.
   `prefers-reduced-motion` wird respektiert.
 - Installierbar als PWA, mit eigenem Icon und Splash.
 
+## Handy-Version ohne Server
+
+Für den Alltag braucht Dresden Live **keinen eigenen Server und keinen Rechner**:
+
+1. Ein GitHub-Workflow (`.github/workflows/pages.yml`) baut jede Nacht den DVB-Fahrplanauszug und
+   veröffentlicht ihn zusammen mit der Web-App auf GitHub Pages:
+   <https://lifeoptimist.github.io/zeitraffer/>.
+2. Die Android-App lädt diese Seite. Die Web-App rechnet alle Positionen selbst auf dem Handy,
+   in einem Hintergrund-Thread (Web Worker) mit demselben Code wie der Server.
+3. Den Echtzeit-Feed von gtfs.de holt die App direkt ab. Der Feed sendet keine CORS-Header,
+   deshalb kann ihn eine Webseite nicht selbst laden. Die App holt ihn nativ und reicht ihn an
+   die Seite weiter. Unveränderte Feeds erkennt sie am `ETag` und lädt sie nicht neu.
+4. Das Liniennetz der Stadt (für die echten Streckenverläufe und Steignummern) lädt das Handy
+   ebenfalls selbst, direkt bei der Landeshauptstadt Dresden. Es wird eine Woche
+   zwischengespeichert. Warum es nicht über GitHub verteilt wird, steht unten bei den Lizenzen.
+
+**Datenverbrauch.** Der Fahrplan ist komprimiert etwa 0,4 MB groß und wird nur bei Änderungen
+neu geladen. Das Liniennetz der Stadt kommt einmal pro Woche dazu. Der Echtzeit-Feed gilt für ganz
+Deutschland und ist pro Abruf etwa 5 MB groß. Das Intervall lässt sich unter „Ansicht → Echtzeit
+abrufen“ wählen: 30 s, 1 min (Standard), 2 min oder aus. Bei 1 min sind das etwa 300 MB pro Stunde
+geöffneter App. Im Hintergrund lädt die App nichts.
+
+**Im Browser** (ohne App) funktioniert die Seite auch, aber nur mit Fahrplanpositionen. Sie sagt
+das auch so an.
+
+**Einrichtung (einmalig):** Das Repository muss öffentlich sein (GitHub Pages ist für private
+Repositories kostenpflichtig). Dann unter *Settings → Pages → Build and deployment → Source*
+„GitHub Actions“ wählen und den Workflow „Pages“ einmal von Hand starten (*Actions → Pages → Run
+workflow*). Danach läuft er jede Nacht von selbst. Geheimnisse oder API-Keys braucht er nicht.
+
+Lokal lässt sich die Handy-Version so bauen:
+
+```bash
+npm run export -w server -- ../web/public --public   # Fahrplan als statische Dateien
+VITE_BACKEND=local BASE_PATH=/zeitraffer/ npm run build -w web
+```
+
 ## Schnellstart
 
 Voraussetzung: **Node.js ≥ 22.13** (wegen des eingebauten `node:sqlite`).
@@ -60,19 +97,20 @@ Fahrplandaten liegen im Volume `dresden-live-data` und überleben Neustarts.
 
 ### Android-App
 
-Die App unter `android/` ist eine schlanke Hülle (ein WebView, ca. 150 KB) um die Oberfläche des
-eigenen Servers. Der Server bleibt nötig: Der Echtzeit-Feed ist deutschlandweit etwa 15 MB groß
-und wird alle 30 s abgerufen, das kann ein Handy nicht selbst leisten.
+Die App unter `android/` ist eine schlanke Hülle (ein WebView, ca. 150 KB). Standardmäßig lädt sie
+die Handy-Version von GitHub Pages (siehe oben) und braucht keinen Server.
 
-1. Server starten, z. B. mit `docker compose up` auf einem Rechner im selben WLAN.
-2. APK installieren (Installation aus unbekannten Quellen erlauben).
-3. Beim ersten Start die Adresse eingeben, z. B. `192.168.178.20:8787`. Die App prüft die
-   Verbindung, bevor sie die Adresse speichert. Ändern lässt sie sich später unter
-   „Ansicht → Server“.
+1. APK installieren (Installation aus unbekannten Quellen erlauben).
+2. Öffnen, fertig. Beim ersten Start lädt sie den Fahrplan, das dauert wenige Sekunden.
 
-Was die App zusätzlich zur Webseite macht: Standort nativ (WebViews erlauben die Standort-API
-sonst nur über https), Zurück-Taste schließt zuerst das offene Sheet, Statusleiste passend zu
-Hell/Dunkel, Live-Verbindung im Hintergrund getrennt, Adaptive Icon inkl. Themen-Icon.
+Wer einen eigenen Server betreibt (z. B. für TLMS), kann ihn unter „Ansicht → Server“ bzw. auf
+der Fehlerseite über „Server-Einstellungen“ eintragen. Die App prüft die Verbindung, bevor sie
+die Adresse speichert. „Ohne eigenen Server nutzen“ schaltet zurück.
+
+Was die App zusätzlich zur Webseite macht: Echtzeit-Feed nativ durchreichen, Standort nativ
+(WebViews erlauben die Standort-API sonst nur über https), Zurück-Taste schließt zuerst das
+offene Sheet, Statusleiste passend zu Hell/Dunkel, kein Datenabruf im Hintergrund, Adaptive Icon
+inkl. Themen-Icon.
 
 Bauen ohne Gradle und ohne Android Studio, nur mit den Kommandozeilenwerkzeugen:
 
@@ -154,6 +192,7 @@ server/   Node/TypeScript, Fastify
 web/      Vite, React, TypeScript, MapLibre GL
   map/      Kartenstil, Linien- und Haltestellen-Layer, Fahrzeug-Overlay mit 60 fps
   live/     SSE-Client, Uhrabgleich, Überblendung zwischen Snapshots
+  local/    Handy-Version: Fahrplan-Worker (nutzt server/core), Echtzeit- und Liniennetz-Abruf
   components/  Bottom Sheets, Suche, Filter, Statusbanner
 ```
 
@@ -174,6 +213,11 @@ Einzelstücke. Daraus baut der Server einen Netzgraphen und sucht für jede Halt
 (A\*, Abschnitte fremder Linien kosten mehr). Unplausible Umwege werden verworfen. Dann wird
 dieser Abschnitt gerade verbunden und als „angenähert“ markiert. Abdeckung: 99,8 % der
 Straßenbahn- und 95,4 % der Busabschnitte folgen der echten Strecke.
+
+**Handy-Version.** `npm run export` schreibt den Fahrplan in ein kompaktes JSON-Format
+(`server/src/core/modelData.ts`: Koordinaten und Zeiten als Ganzzahl-Deltas, 6 MB roh, 0,4 MB
+gzip). Der Web Worker baut daraus dasselbe Modell wie der Server und liefert der Oberfläche alle
+5 s denselben Snapshot wie `/api/live`. Die Oberfläche merkt keinen Unterschied.
 
 **API.** `GET /api/live` (SSE, `?tlms=1` schaltet TLMS zu), `/api/meta`, `/api/network`
 (GeoJSON, ETag), `/api/vehicles/:id`, `/api/stops/:id/departures?limit=30`, `/api/status`,
@@ -202,7 +246,9 @@ WCAG-Kontrast gewählt.
 
 Die App zeigt die Namensnennung dauerhaft in der Karte (Knopf „i“ unten rechts). Die Daten
 werden nur so oft abgerufen, wie es nötig ist: Echtzeit höchstens alle 30 s mit `ETag`, der
-Fahrplan einmal täglich bedingt, das Liniennetz höchstens wöchentlich. Was die App abgeleitet
+Fahrplan einmal täglich bedingt, das Liniennetz höchstens wöchentlich. Das gilt für den Server
+genauso wie für die Handy-Version (dort ruft jedes Handy selbst ab, nur solange die App offen
+ist). Was die App abgeleitet
 weitergibt (Positionen, Abfahrten), steht unter denselben Bedingungen. Bei Weitergabe der
 Echtzeitdaten gilt also „Weitergabe unter gleichen Bedingungen“ (CC BY-SA).
 
@@ -210,9 +256,15 @@ Echtzeitdaten gilt also „Weitergabe unter gleichen Bedingungen“ (CC BY-SA).
 „Haltestellen Dresden – Barrierefreiheit“) gibt weder pro Ebene noch für den Dienst eine Lizenz
 an. Im Open-Data-Portal [opendata.dresden.de](https://opendata.dresden.de) ließ sich die Angabe
 nicht automatisch auslesen. Die App nutzt die Daten nur für die Streckenführung, nennt die Quelle
-und lädt höchstens wöchentlich. Vor einer Veröffentlichung über den privaten Gebrauch hinaus die
-Lizenz im Portal prüfen oder bei der Stadt nachfragen. Ohne diese Daten fällt die App auf gerade
-Verbindungen zwischen den Halten zurück.
+und lädt höchstens wöchentlich. Ohne diese Daten fällt die App auf gerade Verbindungen zwischen
+den Halten zurück.
+
+Weil die Lizenz ungeklärt ist, **verteilt dieses Projekt die Daten der Stadt nicht weiter**: Der
+öffentliche Export auf GitHub Pages (`--public`) enthält nur Daten aus dem GTFS-Fahrplan, also
+Luftlinien zwischen den Halten und keine Steignummern. Die Handy-Version lädt das Liniennetz
+direkt bei der Stadt (die OGC API erlaubt das per CORS) und rechnet die Verläufe auf dem Gerät.
+Das entspricht der Nutzung durch den privaten Server. Sollte die Stadt eine offene Lizenz nennen,
+kann der Export die Verläufe auch gleich enthalten (Export ohne `--public`).
 
 **Zu TLMS:** Der TLMS-Dienst war während der Entwicklung nicht erreichbar (HTTP 502). Der Client
 ist nach dem öffentlichen Quellcode des Projekts gebaut und fängt Fehler ab. Die App funktioniert

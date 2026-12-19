@@ -28,7 +28,22 @@ class LocalEngine {
   private rtTimer: number | null = null;
   private rtAbort: AbortController | null = null;
   private rtIntervalS = 60;
+  /** hat der Worker schon einen Feed? Sonst vollständig anfordern (kein 204) */
+  private haveRt = false;
   private onSnapshot: ((s: LiveSnapshot) => void) | null = null;
+  private networkListeners = new Set<(n: GeoJSON.FeatureCollection) => void>();
+  private network: GeoJSON.FeatureCollection | null = null;
+
+  currentNetwork(): GeoJSON.FeatureCollection | null {
+    return this.network;
+  }
+
+  /** Meldet das verfeinerte Liniennetz (sobald der Worker es berechnet hat) */
+  onNetwork(cb: (n: GeoJSON.FeatureCollection) => void): () => void {
+    this.networkListeners.add(cb);
+    if (this.network) cb(this.network);
+    return () => this.networkListeners.delete(cb);
+  }
 
   private ensure(): Promise<void> {
     if (this.ready) return this.ready;
@@ -42,6 +57,10 @@ class LocalEngine {
           resolve();
         } else if (msg.type === 'initError') {
           reject(new Error(msg.message));
+        } else if (msg.type === 'network') {
+          console.info(`Liniennetz der Stadt: ${msg.info}`);
+          this.network = msg.network as GeoJSON.FeatureCollection;
+          for (const l of this.networkListeners) l(this.network);
         } else if (msg.type === 'result') {
           this.pending.get(msg.id)?.resolve(msg.value);
           this.pending.delete(msg.id);
@@ -134,13 +153,15 @@ class LocalEngine {
     this.rtAbort = ac;
     try {
       await this.ensure();
-      const res = await fetch(RT_URL, { cache: 'no-store', signal: ac.signal });
+      const url = this.haveRt ? RT_URL : `${RT_URL}${RT_URL.includes('?') ? '&' : '?'}full=1`;
+      const res = await fetch(url, { cache: 'no-store', signal: ac.signal });
       const fetchedAt = Date.now();
       if (res.status === 204 || res.status === 304) {
         this.post({ type: 'rtUnchanged', fetchedAt });
       } else if (res.ok) {
         const buf = await res.arrayBuffer();
         this.post({ type: 'rt', buf, fetchedAt }, [buf]);
+        this.haveRt = true;
       } else {
         this.post({ type: 'rtError', message: `Echtzeit-Feed: HTTP ${res.status}` });
       }

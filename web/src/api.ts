@@ -36,7 +36,9 @@ function orNotFound<T>(p: Promise<T | null>, what: string): Promise<T> {
 const localApi = {
   meta: (signal?: AbortSignal) => get<Meta>(`${DATA_URL}meta.json`, signal),
   network: (signal?: AbortSignal) =>
-    get<GeoJSON.FeatureCollection>(`${DATA_URL}network.json`, signal),
+    get<GeoJSON.FeatureCollection>(`${DATA_URL}network.json`, signal).then(
+      (n) => localEngine.currentNetwork() ?? n,
+    ),
   vehicle: (id: string, _signal?: AbortSignal) => orNotFound(localEngine.vehicle(id), 'Fahrzeug'),
   departures: (stopId: string, _signal?: AbortSignal) =>
     orNotFound(localEngine.departures(stopId), 'Haltestelle'),

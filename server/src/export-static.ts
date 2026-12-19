@@ -6,9 +6,13 @@
  *   <ziel>/data/network.json  Liniennetz (GeoJSON)
  *   <ziel>/data/version.json  Stand, Gültigkeit, Exportzeit
  * Lädt/baut die Datenbank vorher bei Bedarf (wie `npm run import`).
+ *
+ * --public: ohne Daten aus dem städtischen Liniennetz (Lizenz ungeklärt) –
+ * für die öffentliche Verteilung. Die Handy-Version lädt es selbst nach.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { stripCityData } from './core/cityShapes.js';
 import { loadModel } from './core/model.js';
 import { toRaw } from './core/modelData.js';
 import { buildMeta, buildNetwork } from './core/views.js';
@@ -21,6 +25,8 @@ async function main(): Promise<void> {
 
   const t0 = Date.now();
   const model = loadModel(paths.db());
+  const isPublic = args.includes('--public');
+  if (isPublic) stripCityData(model);
   const dir = path.join(out, 'data');
   await mkdir(dir, { recursive: true });
   const files: [string, unknown][] = [
@@ -36,6 +42,7 @@ async function main(): Promise<void> {
         validUntil: model.validUntil,
         exportedAt: Date.now(),
         trips: model.trips.size,
+        cityData: !isPublic,
       },
     ],
   ];

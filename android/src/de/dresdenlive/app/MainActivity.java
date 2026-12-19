@@ -20,6 +20,8 @@ import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,15 +29,20 @@ import android.webkit.WebViewClient;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
- * Dresden Live als App: ein WebView, der die Oberfläche des eigenen
- * Dresden-Live-Servers lädt. Die Server-Adresse wird beim ersten Start
- * abgefragt (assets/setup.html) und lokal gespeichert.
+ * Dresden Live als App: ein WebView mit der Web-App von GitHub Pages, die den
+ * Fahrplan selbst auf dem Handy rechnet. Den Echtzeit-Feed von gtfs.de holt die
+ * App nativ und reicht ihn mit CORS-Header durch (der Feed selbst sendet keinen).
+ * Optional kann ein eigener Dresden-Live-Server eingetragen werden.
  */
 public class MainActivity extends Activity {
 
@@ -43,9 +50,15 @@ public class MainActivity extends Activity {
     private static final String KEY_SERVER = "server";
     private static final String SETUP = "file:///android_asset/setup.html";
     private static final int REQ_LOCATION = 1;
+    /** Web-App ohne eigenen Server (GitHub Pages) */
+    static final String DEFAULT_BASE = "https://lifeoptimist.github.io/zeitraffer";
+    private static final String RT_HOST = "realtime.gtfs.de";
 
     private WebView web;
+    /** Eigener Server oder null (dann DEFAULT_BASE) */
     private String server;
+    /** ETag des zuletzt weitergereichten Echtzeit-Feeds */
+    private volatile String rtEtag;
     private GeolocationPermissions.Callback pendingGeo;
     private String pendingGeoOrigin;
     /** Nativer Standort: WebView erlaubt die Geolocation-API nur auf https-Seiten. */
@@ -69,7 +82,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(true);
-        s.setUserAgentString(s.getUserAgentString() + " DresdenLiveApp/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " DresdenLiveApp/2.0");
 
         web.addJavascriptInterface(new Bridge(), "DresdenLiveApp");
         web.setWebViewClient(new Client());
@@ -79,10 +92,7 @@ public class MainActivity extends Activity {
         if (state != null) {
             web.restoreState(state);
         }
-        if (state == null || web.getUrl() == null) {
-            if (server == null) showSetup(null);
-            else loadServer();
-        }
+        if (state == null || web.getUrl() == null) loadServer();
     }
 
     @Override
@@ -131,8 +141,12 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Laden
 
+    private String base() {
+        return server != null ? server : DEFAULT_BASE;
+    }
+
     private void loadServer() {
-        web.loadUrl(server + "/");
+        web.loadUrl(base() + "/");
     }
 
     private void showSetup(String error) {
@@ -162,7 +176,8 @@ public class MainActivity extends Activity {
 
     private boolean isOwnUrl(String url) {
         if (url.startsWith("file:///android_asset/")) return true;
-        return server != null && (url.equals(server) || url.startsWith(server + "/"));
+        String b = base();
+        return url.equals(b) || url.startsWith(b + "/");
     }
 
     // ---------------------------------------------------------- Systemleisten
@@ -315,11 +330,80 @@ public class MainActivity extends Activity {
         public void onReceivedError(WebView view, int code, String description, String failingUrl) {
             // Nur Fehler der Hauptseite landen hier
             if (failingUrl != null && failingUrl.startsWith("file:")) return;
-            showSetup(describe(code, description));
+            showSetup(describe(code, description, server != null));
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+            Uri u = req.getUrl();
+            if (!RT_HOST.equals(u.getHost()) || !"GET".equals(req.getMethod())) return null;
+            return fetchRealtime(u);
         }
     }
 
-    private static String describe(int code, String description) {
+    /**
+     * Holt den GTFS-RT-Feed (läuft im WebView-Hintergrundthread). Unveränderte
+     * Feeds (ETag) werden als 204 ohne Inhalt gemeldet, das spart Datenvolumen
+     * und Rechenzeit. Mit ?full=1 kommt der Feed immer vollständig.
+     */
+    private WebResourceResponse fetchRealtime(Uri u) {
+        Map<String, String> h = new HashMap<>();
+        h.put("Access-Control-Allow-Origin", "*");
+        h.put("Cache-Control", "no-store");
+        boolean full = "1".equals(u.getQueryParameter("full"));
+        HttpURLConnection c = null;
+        try {
+            Uri clean = u.buildUpon().clearQuery().build();
+            c = (HttpURLConnection) new URL(clean.toString()).openConnection();
+            c.setConnectTimeout(10_000);
+            c.setReadTimeout(30_000);
+            c.setRequestProperty("User-Agent", "DresdenLiveApp/2.0 (privat, nicht-kommerziell)");
+            String etag = rtEtag;
+            if (!full && etag != null) c.setRequestProperty("If-None-Match", etag);
+            int status = c.getResponseCode();
+            if (status == 304) {
+                c.disconnect();
+                return new WebResourceResponse("application/octet-stream", null, 204, "No Content", h,
+                        new ByteArrayInputStream(new byte[0]));
+            }
+            if (status != 200) {
+                c.disconnect();
+                return new WebResourceResponse("text/plain", "utf-8", status,
+                        reason(c, status), h, new ByteArrayInputStream(new byte[0]));
+            }
+            rtEtag = c.getHeaderField("ETag");
+            final HttpURLConnection conn = c;
+            InputStream in = new java.io.FilterInputStream(c.getInputStream()) {
+                @Override
+                public void close() throws java.io.IOException {
+                    super.close();
+                    conn.disconnect();
+                }
+            };
+            return new WebResourceResponse("application/octet-stream", null, 200, "OK", h, in);
+        } catch (Exception e) {
+            if (c != null) c.disconnect();
+            return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", h,
+                    new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private static String reason(HttpURLConnection c, int status) {
+        try {
+            String m = c.getResponseMessage();
+            if (m != null && !m.isEmpty()) return m;
+        } catch (Exception ignored) {
+            // egal
+        }
+        return "HTTP " + status;
+    }
+
+    private static String describe(int code, String description, boolean ownServer) {
+        if (!ownServer) {
+            return code == WebViewClient.ERROR_TIMEOUT
+                    ? "Zeitüberschreitung. Ist das Handy online?"
+                    : "Dresden Live ist nicht erreichbar. Ist das Handy online?";
+        }
         switch (code) {
             case WebViewClient.ERROR_HOST_LOOKUP:
                 return "Die Adresse ist unbekannt.";
@@ -358,6 +442,26 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        /** Die Web-App kann den Echtzeit-Feed über die App laden (siehe fetchRealtime). */
+        @JavascriptInterface
+        public boolean hasRealtimeProxy() {
+            return true;
+        }
+
+        /** Eigenen Server vergessen und die Standard-Web-App nutzen */
+        @JavascriptInterface
+        public void useDefault() {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_SERVER).apply();
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    server = null;
+                    web.clearHistory();
+                    loadServer();
+                }
+            });
+        }
+
         @JavascriptInterface
         public void save(String input) {
             final String url = normalize(input);
@@ -391,7 +495,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (server != null) loadServer();
+                    loadServer();
                 }
             });
         }

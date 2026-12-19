@@ -7,8 +7,10 @@
 import type { LiveSnapshot, LiveStatus } from '@dl/shared';
 import { buildVehicles, departures, vehicleDetail } from '../../../server/src/core/live';
 import { type Model, type RawModel, fromRaw } from '../../../server/src/core/modelData';
-import { scheduleStatus } from '../../../server/src/core/views';
+import { applyCityData } from '../../../server/src/core/cityShapes';
+import { buildNetwork, scheduleStatus } from '../../../server/src/core/views';
 import { type RealtimeSnapshot, decodeFeed } from '../../../server/src/rt/decode';
+import { loadCityNet } from './city';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 const TZ = 'Europe/Berlin';
@@ -76,10 +78,24 @@ async function init(url: string): Promise<void> {
     model = m;
     modelError = null;
     post({ type: 'ready', trips: m.trips.size, ms: Math.round(performance.now() - t0) });
+    if (!m.tripList.some((t) => t.pattern.quality !== 'approx')) void refineWithCityNet(m);
   } catch (err) {
     modelError = err instanceof Error ? err.message : String(err);
     post({ type: 'initError', message: modelError });
   }
+}
+
+/** Echte Streckenverläufe aus dem Liniennetz der Stadt nachrechnen */
+async function refineWithCityNet(m: Model): Promise<void> {
+  const city = await loadCityNet();
+  if (!city) return;
+  const t0 = performance.now();
+  const stats = applyCityData(m, city);
+  post({
+    type: 'network',
+    network: buildNetwork(m),
+    info: `${stats.patterns} Verläufe, ${stats.platforms} Steige (${Math.round(performance.now() - t0)} ms)`,
+  });
 }
 
 self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
