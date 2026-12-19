@@ -12,6 +12,8 @@ export interface MapHandle {
   vehiclePosition(id: string): [number, number] | null;
   /** Karte neigen (3D-Ansicht) bzw. zurück; liefert den neuen Zustand */
   togglePitch(): boolean;
+  /** Karte nach Norden ausrichten und Neigung aufheben */
+  resetNorth(): void;
 }
 
 export interface GameMarkers {
@@ -42,21 +44,28 @@ interface Props {
   onMapError(msg: string): void;
   /** Karte gezeichnet (Startbildschirm kann weg) */
   onReady?(): void;
+  /** Drehung bzw. Neigung hat sich geändert */
+  onCamera?(c: { bearing: number; pitch: number }): void;
 }
 
 const CAMERA_KEY = 'dl.camera.v1';
 /** Letzter Kartenausschnitt, damit die App dort weitermacht */
-function savedCamera(): { center: [number, number]; zoom: number } | null {
+function savedCamera(): { center: [number, number]; zoom: number; bearing: number } | null {
   try {
     const c = JSON.parse(localStorage.getItem(CAMERA_KEY) ?? 'null') as {
       lon: number;
       lat: number;
       zoom: number;
+      bearing?: number;
     } | null;
     if (!c || !Number.isFinite(c.lon) || !Number.isFinite(c.lat) || !Number.isFinite(c.zoom))
       return null;
     if (c.lon < 13.15 || c.lon > 14.45 || c.lat < 50.75 || c.lat > 51.4) return null;
-    return { center: [c.lon, c.lat], zoom: Math.min(17, Math.max(10, c.zoom)) };
+    return {
+      center: [c.lon, c.lat],
+      zoom: Math.min(17, Math.max(10, c.zoom)),
+      bearing: Number.isFinite(c.bearing) ? c.bearing! : 0,
+    };
   } catch {
     return null;
   }
@@ -217,16 +226,17 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       style: buildStyle(darkRef.current),
       center: savedCamera()?.center ?? DRESDEN,
       zoom: savedCamera()?.zoom ?? 12.6,
+      bearing: savedCamera()?.bearing ?? 0,
       minZoom: 9,
       maxZoom: 18.5,
       maxBounds: BOUNDS,
       attributionControl: false,
-      dragRotate: false,
+      // Drehen: zwei Finger drehen bzw. rechte Maustaste / Strg + Ziehen
+      dragRotate: true,
       pitchWithRotate: false,
       maxPitch: 55,
       fadeDuration: 150,
     });
-    map.touchZoomRotate.disableRotation();
     map.keyboard.enable();
     map.addControl(
       new maplibregl.AttributionControl({
@@ -256,7 +266,12 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         try {
           localStorage.setItem(
             CAMERA_KEY,
-            JSON.stringify({ lon: c.lng, lat: c.lat, zoom: Math.round(map.getZoom() * 100) / 100 }),
+            JSON.stringify({
+              lon: c.lng,
+              lat: c.lat,
+              zoom: Math.round(map.getZoom() * 100) / 100,
+              bearing: Math.round(map.getBearing()),
+            }),
           );
         } catch {
           /* privat */
@@ -264,6 +279,11 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       }, 800);
     });
     map.once('idle', () => propsRef.current.onReady?.());
+    const reportCamera = () =>
+      propsRef.current.onCamera?.({ bearing: map.getBearing(), pitch: map.getPitch() });
+    map.on('rotate', reportCamera);
+    map.on('pitch', reportCamera);
+    map.once('load', reportCamera);
     map.once('load', () => {
       if (window.innerWidth < 900) {
         el.current
@@ -507,6 +527,13 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
           duration: propsRef.current.reducedMotion ? 0 : 700,
         });
         return on;
+      },
+      resetNorth() {
+        mapRef.current?.easeTo({
+          bearing: 0,
+          pitch: 0,
+          duration: propsRef.current.reducedMotion ? 0 : 500,
+        });
       },
     }),
     [],

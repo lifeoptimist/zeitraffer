@@ -59,7 +59,9 @@ export function App() {
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [mapError, setMapError] = useState(false);
-  const [pitched, setPitched] = useState(false);
+  const [camera, setCamera] = useState({ bearing: 0, pitch: 0 });
+  const pitched = camera.pitch >= 10;
+  const rotated = Math.abs(camera.bearing) >= 1;
   const mapRef = useRef<MapHandle>(null);
   const watchId = useRef<number | null>(null);
 
@@ -290,6 +292,7 @@ export function App() {
     <div className={`app ${sheetOpen ? 'sheet-is-open' : ''} ${wide ? 'wide' : ''}`}>
       <MapView
         ref={mapRef}
+        onCamera={setCamera}
         meta={meta}
         network={network}
         dark={dark}
@@ -390,12 +393,27 @@ export function App() {
       </div>
 
       <div className="fab-stack">
+        {rotated ? (
+          <button
+            type="button"
+            className="fab"
+            onClick={() => {
+              haptic(8);
+              mapRef.current?.resetNorth();
+            }}
+            aria-label="Karte nach Norden ausrichten"
+          >
+            <span className="compass" style={{ transform: `rotate(${-camera.bearing}deg)` }}>
+              <Icon name="compass" />
+            </span>
+          </button>
+        ) : null}
         <button
           type="button"
           className={`fab ${pitched ? 'on' : ''}`}
           onClick={() => {
             haptic(8);
-            setPitched(mapRef.current?.togglePitch() ?? false);
+            mapRef.current?.togglePitch();
           }}
           aria-label={pitched ? '3D-Ansicht beenden' : '3D-Ansicht'}
           aria-pressed={pitched}

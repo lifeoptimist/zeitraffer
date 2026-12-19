@@ -385,6 +385,10 @@ p {
   gap: 8px;
   flex-wrap: wrap;
 }
+.compass {
+  display: grid;
+  place-items: center;
+}
 .hl-chip svg {
   color: var(--ink-2);
 }

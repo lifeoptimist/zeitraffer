@@ -17,8 +17,8 @@ Halte, eine Haltestelle ihre Abfahrten.
 - Ruhige, eigene Kartengestaltung in Hell und Dunkel (folgt dem System), DVB-Gelb als Akzent.
   Elbe und Grünflächen leicht betont, nachts leuchten die Linien dezent. Ab Zoom 15,5 zeigt die
   Karte Gebäude in 3D (Würfel-Knopf oder mit zwei Fingern neigen).
-- Fahrzeugmarker per WebGL: viele Fahrzeuge ohne Ruckeln, sanft drehende Richtungsspitze. Ganz
-  nah wird das Fahrzeug in echter Länge gezeichnet (Straßenbahn 45 m, Bus 18 m, S-Bahn 68 m).
+- Fahrzeugmarker per WebGL: viele Fahrzeuge ohne Ruckeln, sanft drehende Richtungsspitze.
+  Die Karte lässt sich mit zwei Fingern drehen; der Kompass-Knopf richtet sie wieder nach Norden.
   Marker mit älterer Echtzeitmeldung werden blasser, ein oranges „!“ zeigt eine Störung.
 - **Linienverlauf** (bei hervorgehobener Linie): Schema im U-Bahn-Plan-Stil mit allen Fahrzeugen
   der Linie, links in die eine, rechts in die andere Richtung.

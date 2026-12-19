@@ -29,11 +29,6 @@ const SOURCE_TEXT = {
 /** Größen in CSS-Pixeln je Zoomstufe */
 const SIZE = { near: 28, mid: 20, far: 9 } as const;
 type ZoomClass = keyof typeof SIZE;
-/** Ab diesem Zoom zusätzlich die Fahrzeugform in echter Länge */
-const BODY_ZOOM = 16.3;
-/** typische Fahrzeuglänge in Metern */
-const LENGTH_M: Record<Mode, number> = { tram: 45, bus: 18, sbahn: 68 };
-const WIDTH_M: Record<Mode, number> = { tram: 2.65, bus: 2.55, sbahn: 3.0 };
 
 // ---------------------------------------------------------------- Sprites
 
@@ -356,13 +351,6 @@ class SpriteBatch {
 
 // ---------------------------------------------------------------- Overlay
 
-function hexRgb(hex: string | undefined): [number, number, number] {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
-  if (!m) return [0.36, 0.4, 0.44];
-  const n = parseInt(m[1]!, 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
 function geoBearing(a: [number, number], b: [number, number]): number | null {
   const dx = (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180);
   const dy = b[1] - a[1];
@@ -592,10 +580,6 @@ export class VehicleOverlay {
     const zc = this.zoomClass;
     const size = SIZE[zc];
     const scale = zc === 'mid' ? SIZE.mid / SIZE.near : 1;
-    const showBody = zoom >= BODY_ZOOM;
-    // Meter je Pixel am Kartenmittelpunkt (für die Fahrzeugform)
-    const lat = this.map.getCenter().lat;
-    const mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * Math.pow(2, zoom));
     const k = 1 - Math.exp(-dt / 140); // Glättung der Drehung
 
     interface Item {
@@ -631,7 +615,6 @@ export class VehicleOverlay {
       const line = lines.get(d.lineId);
       const mode: Mode = line?.mode ?? 'bus';
       const stale = lost || this.store.isStale(it.v, t);
-      const rgb = hexRgb(line?.color);
       // Je älter die Echtzeitmeldung, desto blasser (ab 2 min, höchstens auf 55 %)
       let alpha = d.source === 'schedule' ? 0.88 : 1;
       if (d.rtAge !== undefined && d.rtAge > 120)
@@ -641,42 +624,6 @@ export class VehicleOverlay {
       const rel = it.b - mapBearing;
       const key = `${d.lineId}|${zc === 'far' ? 'f' : 'n'}|${d.source === 'schedule' ? 'h' : ''}`;
       const bw = bodyWidth(mode, zc === 'far' ? SIZE.far : SIZE.near);
-
-      // Fahrzeugform in echter Länge (nur nah)
-      if (showBody) {
-        const lenPx = LENGTH_M[mode] / mpp;
-        const widPx = Math.max(6, WIDTH_M[mode] / mpp);
-        const cap = this.atlas.get('capsule', 20, 100, (c) => {
-          c.beginPath();
-          c.roundRect(0, 0, 20, 100, 7);
-          c.fillStyle = '#fff';
-          c.fill();
-        });
-        const capRing = hexRgb(ring);
-        // Rand, dann Fläche; Sprite ist 32 + Rand, auf Länge/Breite gestreckt
-        batch.draw(
-          cap,
-          it.x,
-          it.y,
-          1,
-          rel,
-          [capRing[0], capRing[1], capRing[2], 0.9 * alpha],
-          0,
-          (widPx + 3) / 20,
-          (lenPx + 3) / 100,
-        );
-        batch.draw(
-          cap,
-          it.x,
-          it.y,
-          1,
-          rel,
-          [rgb[0], rgb[1], rgb[2], 0.85 * alpha],
-          gray,
-          widPx / 20,
-          lenPx / 100,
-        );
-      }
 
       // Auswahl- bzw. Fokusring
       if (it.sel || d.id === this.focused) {
