@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { LineInfo, VehicleDetail } from '@dl/shared';
 import { api } from '../api';
-import { clock, countdown, modeName } from '../format';
+import { ago, clock, countdown, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
 import { liveStore } from '../live/store';
+import { haptic } from '../native';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton, SourceLabel, sourceText } from './common';
 import type { GameState, Plan } from '../game/rules';
 
@@ -30,7 +31,7 @@ export function VehicleSheet({
 }: Props) {
   const [detail, setDetail] = useState<VehicleDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const now = useNow(5000);
+  const now = useNow(1000);
   const live = liveStore.vehicles.get(id)?.data;
 
   useEffect(() => {
@@ -59,6 +60,8 @@ export function VehicleSheet({
   const geometry = live?.geometry ?? detail?.geometry;
   const upcoming = detail?.stops.filter((s) => !s.passed) ?? [];
   const ended = !live && detail && upcoming.length === 0;
+  const rtAge = live?.rtAge ?? detail?.rtAge;
+  const alerts = detail?.alerts ?? [];
 
   const modeLabel = modeName(line?.mode);
 
@@ -87,6 +90,11 @@ export function VehicleSheet({
             <span>{modeLabel}</span>
             <Delay delay={delay} unknown="nach Fahrplan" />
             <SourceLabel source={source} />
+            {rtAge !== undefined && source === 'realtime' ? (
+              <span className={`rt-age ${rtAge > 300 ? 'stale' : ''}`}>
+                Meldung {ago(now - rtAge * 1000, now)}
+              </span>
+            ) : null}
           </p>
         </div>
       </header>
@@ -96,7 +104,10 @@ export function VehicleSheet({
           type="button"
           className={`btn ${follow ? 'btn-active' : ''}`}
           aria-pressed={follow}
-          onClick={onToggleFollow}
+          onClick={() => {
+            haptic(10);
+            onToggleFollow();
+          }}
           disabled={!live}
         >
           <Icon name="follow" size={18} />
@@ -131,6 +142,22 @@ export function VehicleSheet({
             ? 'Ausstieg ist gewählt.'
             : 'Wähle unten, wo du aussteigst – am Ziel steigst du automatisch aus.'}
         </p>
+      ) : null}
+
+      {alerts.length ? (
+        <section className="alerts" aria-label="Hinweise">
+          {alerts.map((a, i) => (
+            <details key={i} className={`alert ${a.disruption ? 'disruption' : ''}`}>
+              <summary>
+                <span className="alert-icon" aria-hidden="true">
+                  !
+                </span>
+                {a.header || (a.disruption ? 'Störung' : 'Hinweis')}
+              </summary>
+              {a.description ? <p>{a.description}</p> : null}
+            </details>
+          ))}
+        </section>
       ) : null}
 
       {error && !detail ? (

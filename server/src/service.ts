@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import type { LiveSnapshot, LiveStatus, Meta } from '@dl/shared';
 import { config } from './config.js';
-import { buildVehicles, departures, vehicleDetail } from './core/live.js';
+import { buildVehicles, departures, lineSchema, vehicleDetail } from './core/live.js';
 import { type Model, loadModel } from './core/model.js';
 import { buildMeta, buildNetwork, scheduleStatus } from './core/views.js';
 import { paths, scheduleDaily, updateSchedule } from './gtfs/updater.js';
@@ -147,6 +147,12 @@ export class LiveService {
   vehicle(id: string, now = Date.now()) {
     return this.model
       ? vehicleDetail(this.model, this.rt.current(now), id, now, config.timezone)
+      : null;
+  }
+
+  lineSchema(lineId: string, now = Date.now()) {
+    return this.model
+      ? lineSchema(this.model, this.rt.current(now), lineId, now, config.timezone)
       : null;
   }
 

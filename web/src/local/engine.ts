@@ -3,7 +3,7 @@
  * GTFS-RT-Feed. Der Feed sendet keine CORS-Header – im Browser ist er daher
  * nicht abrufbar. Die Android-App reicht ihn nativ durch (DresdenLiveApp).
  */
-import type { LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
+import type { LineSchema, LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
 import { nativeApp } from '../native';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
@@ -129,7 +129,8 @@ class LocalEngine {
     req:
       | { method: 'snapshot' }
       | { method: 'vehicle'; vehicleId: string }
-      | { method: 'departures'; stopId: string },
+      | { method: 'departures'; stopId: string }
+      | { method: 'schema'; lineId: string },
   ): Promise<T> {
     await this.ensure();
     const id = this.nextId++;
@@ -140,6 +141,7 @@ class LocalEngine {
   }
 
   vehicle = (id: string) => this.call<VehicleDetail | null>({ method: 'vehicle', vehicleId: id });
+  schema = (lineId: string) => this.call<LineSchema | null>({ method: 'schema', lineId });
   departures = (stopId: string) =>
     this.call<StopDepartures | null>({ method: 'departures', stopId });
 

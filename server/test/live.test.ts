@@ -3,6 +3,7 @@ import { decodeTrack } from '@dl/shared';
 import {
   buildVehicles,
   departures,
+  lineSchema,
   matchTlms,
   tripsInWindow,
   vehicleDetail,
@@ -174,5 +175,28 @@ describe('TLMS-Abgleich', () => {
     expect(
       matchTlms(trip, 1000, [{ line: 'R1', run: 1, lon: 13.7155, lat: 51.06, time: 0 }]),
     ).toBeNull();
+  });
+});
+
+describe('lineSchema', () => {
+  it('bildet laufende Fahrzeuge als gebrochenen Index auf den Hauptweg ab', () => {
+    const model = makeModel([
+      { id: 'A', times: [hms(12), hms(12, 4), hms(12, 8), hms(12, 12)] },
+      { id: 'B', times: [hms(13), hms(13, 4), hms(13, 8), hms(13, 12)] },
+    ]);
+    const now = at(2026, 12, 18, 12, 6); // Freitag, A zwischen Halt 1 und 2
+    const s = lineSchema(model, null, 'R1', now, TZ)!;
+    expect(s.stations.map((x) => x.name)).toEqual(['Halt 0', 'Halt 1', 'Halt 2', 'Halt 3']);
+    expect(s.vehicles).toHaveLength(1);
+    const v = s.vehicles[0]!;
+    expect(v.id).toBe('A@20261218');
+    expect(v.dir).toBe(1);
+    expect(v.pos).toBeGreaterThan(1);
+    expect(v.pos).toBeLessThan(2);
+  });
+
+  it('liefert null für unbekannte Linien', () => {
+    const model = makeModel([{ id: 'A', times: [hms(12), hms(12, 4), hms(12, 8), hms(12, 12)] }]);
+    expect(lineSchema(model, null, 'X', Date.now(), TZ)).toBeNull();
   });
 });

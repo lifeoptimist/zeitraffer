@@ -10,6 +10,8 @@ export interface MapHandle {
   flyTo(lon: number, lat: number, zoom?: number): void;
   fitLine(lineId: string): void;
   vehiclePosition(id: string): [number, number] | null;
+  /** Karte neigen (3D-Ansicht) bzw. zurück; liefert den neuen Zustand */
+  togglePitch(): boolean;
 }
 
 export interface GameMarkers {
@@ -92,6 +94,28 @@ function addOverlayLayers(map: MlMap, dark: boolean) {
         'line-color': casing,
         'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3.6, 16, 7],
         'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.1, 0.8],
+      },
+    });
+  }
+  // Nachtmodus: Linien leuchten leicht
+  if (dark && !map.getLayer('network-glow')) {
+    map.addLayer({
+      id: 'network-glow',
+      type: 'line',
+      source: 'network',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 6, 16, 12],
+        'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 2, 16, 8],
+        'line-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'dim'], false],
+          0,
+          ['==', ['get', 'mode'], 'bus'],
+          0.12,
+          0.22,
+        ],
       },
     });
   }
@@ -199,6 +223,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       attributionControl: false,
       dragRotate: false,
       pitchWithRotate: false,
+      maxPitch: 55,
       fadeDuration: 150,
     });
     map.touchZoomRotate.disableRotation();
@@ -471,6 +496,17 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
       },
       vehiclePosition(id) {
         return overlayRef.current?.positionOf(id) ?? null;
+      },
+      togglePitch() {
+        const map = mapRef.current;
+        if (!map) return false;
+        const on = map.getPitch() < 10;
+        map.easeTo({
+          pitch: on ? 50 : 0,
+          zoom: on ? Math.max(map.getZoom(), 16.2) : map.getZoom(),
+          duration: propsRef.current.reducedMotion ? 0 : 700,
+        });
+        return on;
       },
     }),
     [],

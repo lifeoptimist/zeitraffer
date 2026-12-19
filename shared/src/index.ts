@@ -165,3 +165,18 @@ export function encodeTrack(points: [number, number][]): number[] {
   }
   return out;
 }
+
+/** Linienschema (U-Bahn-Plan-Stil): Hauptlinienweg mit Fahrzeugen */
+export interface LineSchema {
+  lineId: string;
+  stations: { id: string; name: string }[];
+  vehicles: {
+    id: string;
+    /** Position als gebrochener Index in `stations` */
+    pos: number;
+    /** +1 = in Listenrichtung, −1 = entgegen */
+    dir: 1 | -1;
+    delay: number | null;
+    headsign: string;
+  }[];
+}

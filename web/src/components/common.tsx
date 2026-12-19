@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { LineInfo, PositionSource } from '@dl/shared';
 import { type DelayTone, delayLong, delayShort, delayTone, modeName } from '../format';
 
@@ -30,8 +31,21 @@ export function Delay({
 }) {
   const tone: DelayTone = delayTone(delay);
   const short = delayShort(delay);
+  // kurze Animation, wenn sich die Verspätung ändert (nicht beim ersten Anzeigen)
+  const prev = useRef(short);
+  const [bump, setBump] = useState(0);
+  useEffect(() => {
+    if (prev.current !== short) {
+      prev.current = short;
+      setBump((b) => b + 1);
+    }
+  }, [short]);
   return (
-    <span className={`delay tone-${tone}`} title={delayLong(delay)}>
+    <span
+      key={bump}
+      className={`delay tone-${tone} ${bump ? 'delay-changed' : ''}`}
+      title={delayLong(delay)}
+    >
       <span aria-hidden="true">
         {delay === null ? unknown : short === 'pünktlich' ? short : `${short} min`}
       </span>
@@ -149,7 +163,9 @@ export function Icon({
     | 'back'
     | 'info'
     | 'close'
-    | 'flag';
+    | 'flag'
+    | 'cube'
+    | 'schema';
   size?: number;
 }) {
   const p = {
@@ -192,6 +208,19 @@ export function Icon({
           <circle cx="12" cy="12" r="7" />
           <circle cx="12" cy="12" r="2.5" fill="currentColor" />
           <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+        </g>
+      )}
+      {name === 'cube' && (
+        <g {...p}>
+          <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" />
+          <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+        </g>
+      )}
+      {name === 'schema' && (
+        <g {...p}>
+          <path d="M3 8h18M3 16h18" />
+          <circle cx="7" cy="8" r="1.8" fill="currentColor" />
+          <circle cx="15" cy="16" r="1.8" fill="currentColor" />
         </g>
       )}
       {name === 'back' && <path {...p} d="M15 5l-7 7 7 7" />}

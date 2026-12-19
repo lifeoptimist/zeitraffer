@@ -3,6 +3,7 @@ import type { LineInfo, StopDepartures, StopInfo } from '@dl/shared';
 import { api } from '../api';
 import { clock, delayLong, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
+import { haptic } from '../native';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton } from './common';
 import type { GameState, Plan } from '../game/rules';
 
@@ -20,7 +21,7 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle, game, onPla
   const isTarget = game?.phase.kind !== 'won' && game?.targetId === stop.id;
   const [data, setData] = useState<StopDepartures | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const now = useNow(10_000);
+  const now = useNow(1000);
 
   useEffect(() => {
     let alive = true;
@@ -100,19 +101,23 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle, game, onPla
               const t = d.predicted ?? d.scheduled;
               const line = lines.get(d.lineId);
               const fav = favorites.includes(d.lineId);
-              const mins = Math.round((t - now) / 60_000);
+              const secs = Math.round((t - now) / 1000);
+              const mins = Math.round(secs / 60);
               const changed = d.predicted !== null && Math.abs(d.predicted - d.scheduled) >= 60_000;
               const label = `${modeName(line?.mode)} ${line?.name ?? ''} nach ${d.headsign}, ${
                 d.canceled
                   ? 'fällt aus'
                   : `${clock(t)} Uhr, ${d.realtime ? delayLong(d.delay) : 'ohne Echtzeit'}`
-              }${d.platform ? `, Steig ${d.platform}` : ''}`;
+              }${d.alert ? ', Störung gemeldet' : ''}${d.platform ? `, Steig ${d.platform}` : ''}`;
               return (
                 <li key={d.vehicleId} className={here ? 'dep-item-game' : undefined}>
                   <button
                     type="button"
                     className={`dep-row ${d.canceled ? 'canceled' : ''}`}
-                    onClick={() => onSelectVehicle(d.vehicleId)}
+                    onClick={() => {
+                      haptic(8);
+                      onSelectVehicle(d.vehicleId);
+                    }}
                     aria-label={label}
                     disabled={d.canceled}
                   >
@@ -125,6 +130,11 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle, game, onPla
                         ) : (
                           <Delay delay={d.realtime ? d.delay : null} />
                         )}
+                        {d.alert ? (
+                          <span className="tag warn" title="Störung auf dieser Fahrt">
+                            Störung
+                          </span>
+                        ) : null}
                         {d.platform ? <span>Steig {d.platform}</span> : null}
                         {fav ? (
                           <span className="fav-mark" title="Favorit">
@@ -134,9 +144,14 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle, game, onPla
                       </span>
                     </span>
                     <span className="dep-time" aria-hidden="true">
-                      <span className={`dep-when ${mins <= 0 ? 'now' : ''}`}>
-                        {mins <= 0 ? (
+                      <span className={`dep-when ${secs <= 5 ? 'now' : ''}`}>
+                        {secs <= 5 ? (
                           'jetzt'
+                        ) : secs < 90 ? (
+                          <>
+                            {Math.ceil(secs / 10) * 10}
+                            <small>s</small>
+                          </>
                         ) : mins < 60 ? (
                           <>
                             {mins}

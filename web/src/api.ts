@@ -1,4 +1,4 @@
-import type { Meta, StopDepartures, VehicleDetail } from '@dl/shared';
+import type { LineSchema, Meta, StopDepartures, VehicleDetail } from '@dl/shared';
 import { LOCAL, dataUrl, localEngine } from './local/engine';
 
 export class ApiError extends Error {
@@ -42,6 +42,8 @@ const localApi = {
   vehicle: (id: string, _signal?: AbortSignal) => orNotFound(localEngine.vehicle(id), 'Fahrzeug'),
   departures: (stopId: string, _signal?: AbortSignal) =>
     orNotFound(localEngine.departures(stopId), 'Haltestelle'),
+  lineSchema: (lineId: string, _signal?: AbortSignal) =>
+    orNotFound(localEngine.schema(lineId), 'Linie'),
 };
 
 const remoteApi = {
@@ -51,6 +53,8 @@ const remoteApi = {
     get<VehicleDetail>(`/api/vehicles/${encodeURIComponent(id)}`, signal),
   departures: (stopId: string, signal?: AbortSignal) =>
     get<StopDepartures>(`/api/stops/${encodeURIComponent(stopId)}/departures`, signal),
+  lineSchema: (lineId: string, signal?: AbortSignal) =>
+    get<LineSchema>(`/api/lines/${encodeURIComponent(lineId)}/schema`, signal),
 };
 
 export const api = LOCAL ? localApi : remoteApi;

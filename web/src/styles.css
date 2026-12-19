@@ -361,6 +361,15 @@ p {
   border-radius: 50%;
   background: var(--ink-3);
 }
+.update-hint {
+  align-items: center;
+}
+.update-hint span {
+  flex: 1;
+}
+.update-hint .link {
+  font-weight: 600;
+}
 .banner.warn::before {
   background: var(--slight);
 }
@@ -373,6 +382,96 @@ p {
 
 .chip-bar {
   display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hl-chip svg {
+  color: var(--ink-2);
+}
+
+/* ---------- Linienschema ---------- */
+.schema-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink-3);
+  margin: 4px 0 10px;
+}
+.schema {
+  position: relative;
+  margin-bottom: 12px;
+}
+.schema-track {
+  position: absolute;
+  left: 46px;
+  width: 6px;
+  top: 22px;
+  bottom: 22px;
+  border-radius: 3px;
+  background: var(--lc);
+}
+.schema-stations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.schema-stations li {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.schema-dot {
+  position: absolute;
+  left: 43px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 3px solid var(--lc);
+  box-sizing: border-box;
+}
+.schema-dot.end {
+  width: 16px;
+  height: 16px;
+  left: 41px;
+}
+.schema-name {
+  margin-left: 96px;
+  text-align: left;
+  font-size: 15px;
+}
+.schema-veh {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin-top: -13px;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  background: var(--lc);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  transition: top 5s linear;
+  box-shadow: var(--elev-1);
+}
+.schema-veh span {
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+}
+.schema-veh.down {
+  left: 10px;
+}
+.schema-veh.up {
+  left: 62px;
+}
+.schema-veh.tone-unknown {
+  color: var(--surface);
+}
+.schema.still .schema-veh {
+  transition: none;
 }
 .hl-chip {
   display: inline-flex;
@@ -947,8 +1046,89 @@ p {
   font-weight: 600;
   color: var(--late);
 }
-.tag.danger {
+.tag.danger,
+.tag.warn {
   margin-left: 0;
+}
+.tag.warn {
+  color: var(--slight);
+}
+
+/* Verspätung hat sich geändert */
+.delay-changed {
+  display: inline-block;
+  animation: delay-pop 0.6s ease-out;
+}
+@keyframes delay-pop {
+  0% {
+    transform: scale(1.25);
+    background: color-mix(in srgb, currentColor 18%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .delay-changed {
+    animation: none;
+  }
+}
+
+.rt-age {
+  color: var(--ink-3);
+  font-weight: 500;
+  font-size: 13px;
+}
+.rt-age.stale {
+  color: var(--slight);
+}
+
+/* Hinweise / Störungen zur Fahrt */
+.alerts {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.alert {
+  border-radius: 12px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.alert.disruption {
+  background: color-mix(in srgb, var(--slight) 14%, transparent);
+}
+.alert summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  list-style: none;
+}
+.alert summary::-webkit-details-marker {
+  display: none;
+}
+.alert-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  background: var(--ink-3);
+}
+.alert.disruption .alert-icon {
+  background: var(--slight);
+}
+.alert p {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  white-space: pre-line;
 }
 
 /* ---------- Haltestellenschild (grünes H auf Gelb) ---------- */

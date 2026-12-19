@@ -4,8 +4,10 @@ import { ApiError, api } from './api';
 import { BottomSheet } from './components/BottomSheet';
 import { Icon, LineBadge } from './components/common';
 import { FilterSheet } from './components/FilterSheet';
+import { LineSchemaSheet } from './components/LineSchemaSheet';
 import { SearchBar } from './components/Search';
 import { StatusBanner } from './components/StatusBanner';
+import { UpdateHint } from './components/UpdateHint';
 import { StopSheet } from './components/StopSheet';
 import { VehicleSheet } from './components/VehicleSheet';
 import {
@@ -20,13 +22,17 @@ import {
 } from './hooks/prefs';
 import { liveStore } from './live/store';
 import { LOCAL, localEngine } from './local/engine';
-import { nativeApp } from './native';
+import { haptic, nativeApp } from './native';
 import { type GameMarkers, type MapHandle, MapView } from './map/MapView';
 import { GameHud } from './game/GameHud';
 import { gameStore } from './game/store';
 
 type Selection =
-  { kind: 'vehicle'; id: string } | { kind: 'stop'; id: string } | { kind: 'filter' } | null;
+  | { kind: 'vehicle'; id: string }
+  | { kind: 'stop'; id: string }
+  | { kind: 'filter' }
+  | { kind: 'schema'; id: string }
+  | null;
 
 function hideSplash() {
   document.getElementById('splash')?.classList.add('hidden');
@@ -53,6 +59,7 @@ export function App() {
   const [userPos, setUserPos] = useState<[number, number] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [mapError, setMapError] = useState(false);
+  const [pitched, setPitched] = useState(false);
   const mapRef = useRef<MapHandle>(null);
   const watchId = useRef<number | null>(null);
 
@@ -341,8 +348,17 @@ export function App() {
                 <Icon name="close" size={16} />
               </span>
             </button>
+            <button
+              type="button"
+              className="hl-chip"
+              onClick={() => setSelection({ kind: 'schema', id: highlight })}
+            >
+              <Icon name="schema" size={18} />
+              Linienverlauf
+            </button>
           </div>
         ) : null}
+        <UpdateHint />
         <StatusBanner
           connection={live.connection}
           status={live.status}
@@ -374,6 +390,18 @@ export function App() {
       </div>
 
       <div className="fab-stack">
+        <button
+          type="button"
+          className={`fab ${pitched ? 'on' : ''}`}
+          onClick={() => {
+            haptic(8);
+            setPitched(mapRef.current?.togglePitch() ?? false);
+          }}
+          aria-label={pitched ? '3D-Ansicht beenden' : '3D-Ansicht'}
+          aria-pressed={pitched}
+        >
+          <Icon name="cube" />
+        </button>
         <button
           type="button"
           className={`fab ${userPos ? 'on' : ''}`}
@@ -421,6 +449,18 @@ export function App() {
             onSelectVehicle={selectVehicle}
             game={game}
             onPlan={(p) => (p ? gameStore.plan(p) : gameStore.cancelPlan())}
+          />
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet open={selection?.kind === 'schema'} label="Linienverlauf" onClose={close}>
+        {selection?.kind === 'schema' ? (
+          <LineSchemaSheet
+            lineId={selection.id}
+            line={lineMap.get(selection.id)}
+            reducedMotion={reducedMotion}
+            onSelectVehicle={selectVehicle}
+            onSelectStop={selectStop}
           />
         ) : null}
       </BottomSheet>

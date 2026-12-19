@@ -17,8 +17,11 @@ export function clock(ms: number): string {
   return timeFmt.format(new Date(ms));
 }
 
-/** "jetzt", "in 4 min", "in 1 h 05" */
+/** "jetzt", "40 s", "4 min", "1 h 05" – unter 90 s sekundengenau */
 export function countdown(ms: number, now: number): string {
+  const sec = Math.round((ms - now) / 1000);
+  if (sec <= 5) return 'jetzt';
+  if (sec < 90) return `${Math.ceil(sec / 10) * 10} s`;
   const min = Math.round((ms - now) / 60_000);
   if (min <= 0) return 'jetzt';
   if (min < 60) return `${min} min`;

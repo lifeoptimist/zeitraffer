@@ -22,6 +22,7 @@ interface Palette {
   roadMajor: string;
   roadCase: string;
   rail: string;
+  building3d: string;
   label: string;
   labelHalo: string;
   labelMinor: string;
@@ -31,15 +32,16 @@ interface Palette {
 const LIGHT: Palette = {
   bg: '#F3F3F0',
   land: '#EEEEEA',
-  park: '#E3EADB',
-  water: '#CFDCE6',
-  waterLine: '#BCCCD9',
+  park: '#DDE8D3',
+  water: '#C4D8E7',
+  waterLine: '#B3CADB',
   building: '#E6E5E0',
   buildingLine: '#DAD9D3',
-  roadMinor: '#FFFFFF',
-  roadMajor: '#FFFFFF',
-  roadCase: '#DEDDD7',
+  roadMinor: '#FBFBF9',
+  roadMajor: '#FDFDFB',
+  roadCase: '#E2E1DB',
   rail: '#CFCEC8',
+  building3d: '#E2E0DA',
   label: '#5C6168',
   labelHalo: '#F3F3F0',
   labelMinor: '#8A8F96',
@@ -49,15 +51,16 @@ const LIGHT: Palette = {
 const DARK: Palette = {
   bg: '#121417',
   land: '#171B21',
-  park: '#18231E',
-  water: '#0E1A24',
-  waterLine: '#132433',
+  park: '#16261E',
+  water: '#0D2030',
+  waterLine: '#14293B',
   building: '#1E232A',
   buildingLine: '#232931',
   roadMinor: '#232931',
   roadMajor: '#2B323B',
   roadCase: '#121417',
   rail: '#2A3038',
+  building3d: '#232932',
   label: '#9AA1AA',
   labelHalo: '#121417',
   labelMinor: '#6B737D',
@@ -129,7 +132,22 @@ export function buildStyle(dark: boolean): StyleSpecification {
         paint: {
           'fill-color': c.building,
           'fill-outline-color': c.buildingLine,
-          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, 1],
+          'fill-opacity': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, 1, 16, 0.35],
+        },
+      },
+      {
+        // dezente 3D-Gebäude bei hohem Zoom (zum Neigen zwei Finger nach oben ziehen)
+        id: 'building-3d',
+        type: 'fill-extrusion',
+        source: 'omt',
+        'source-layer': 'building',
+        minzoom: 15.5,
+        paint: {
+          'fill-extrusion-color': c.building3d,
+          'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+          'fill-extrusion-opacity': ['interpolate', ['linear'], ['zoom'], 15.5, 0, 16.2, 0.75],
+          'fill-extrusion-vertical-gradient': true,
         },
       },
       {

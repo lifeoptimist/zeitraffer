@@ -114,6 +114,14 @@ export async function buildApp(
     return v;
   });
 
+  app.get('/api/lines/:id/schema', async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const s = service.lineSchema(id);
+    if (!s) return reply.code(404).send({ error: 'Linie nicht gefunden' });
+    reply.header('cache-control', 'no-store');
+    return s;
+  });
+
   app.get('/api/stops/:id/departures', async (req, reply) => {
     const { id } = req.params as { id: string };
     const { limit } = req.query as { limit?: string };

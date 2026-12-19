@@ -4,6 +4,7 @@
 import type {
   ServiceAlert,
   Departure,
+  LineSchema,
   LiveVehicle,
   PositionSource,
   StopDepartures,
@@ -389,4 +390,125 @@ export function departures(
   }
   out.sort((a, b) => (a.predicted ?? a.scheduled) - (b.predicted ?? b.scheduled));
   return { stop: station, generatedAt: nowMs, departures: out.slice(0, limit) };
+}
+
+const schemaCache = new WeakMap<Model, Map<string, string[]>>();
+
+/** Stationsfolge der häufigsten (langen) Fahrtvariante einer Linie */
+export function lineTrunk(model: Model, lineId: string): string[] | null {
+  let cache = schemaCache.get(model);
+  if (!cache) {
+    cache = new Map();
+    schemaCache.set(model, cache);
+  }
+  const hit = cache.get(lineId);
+  if (hit) return hit;
+  const counts = new Map<Trip['pattern'], number>();
+  for (const t of model.tripList)
+    if (t.routeId === lineId) counts.set(t.pattern, (counts.get(t.pattern) ?? 0) + 1);
+  if (!counts.size) return null;
+  const maxLen = Math.max(...[...counts.keys()].map((p) => p.stopIds.length));
+  let best: Trip['pattern'] | null = null;
+  let bestN = -1;
+  for (const [p, n] of counts)
+    if (p.stopIds.length >= 0.7 * maxLen && n > bestN) {
+      best = p;
+      bestN = n;
+    }
+  const stations = best!.stopIds.map((id) => stationOf(model, id));
+  cache.set(lineId, stations);
+  return stations;
+}
+
+/**
+ * Schema einer Linie: Stationen des Hauptwegs und alle laufenden Fahrzeuge,
+ * auf diesen Weg abgebildet (Fahrten auf Abzweigen erscheinen, sobald sie den
+ * Hauptweg berühren).
+ */
+export function lineSchema(
+  model: Model,
+  rt: RealtimeSnapshot | null,
+  lineId: string,
+  nowMs: number,
+  tz: string,
+): LineSchema | null {
+  const trunk = lineTrunk(model, lineId);
+  if (!trunk) return null;
+  const index = new Map<string, number>();
+  trunk.forEach((id, i) => {
+    if (!index.has(id)) index.set(id, i);
+  });
+  const vehicles: LineSchema['vehicles'] = [];
+  for (const inst of tripsInWindow(model, nowMs - 60_000, nowMs + 60_000, tz)) {
+    const trip = inst.trip;
+    if (trip.routeId !== lineId) continue;
+    const pred = predict(inst, rt);
+    if (pred.canceled) continue;
+    const pos = positionAt(
+      (nowMs - inst.origin) / 1000,
+      pred.times,
+      trip.pattern.stopDist,
+      trip.motion,
+    );
+    if (!pos) continue;
+    const ids = trip.pattern.stopIds;
+    const dist = trip.pattern.stopDist;
+    const at = (k: number) => index.get(stationOf(model, ids[k]!));
+    // letzter Hauptweg-Halt bis hier, nächster danach
+    let ip = -1;
+    for (let k = pos.index; k >= 0; k--)
+      if (at(k) !== undefined) {
+        ip = k;
+        break;
+      }
+    let inx = -1;
+    for (let k = pos.index + 1; k < ids.length; k++)
+      if (at(k) !== undefined) {
+        inx = k;
+        break;
+      }
+    let p: number;
+    let dir: 1 | -1;
+    if (ip >= 0 && inx >= 0) {
+      const a = at(ip)!;
+      const b = at(inx)!;
+      if (a === b || Math.abs(a - b) > 3) continue;
+      const span = dist[inx]! - dist[ip]!;
+      const f = span > 0 ? Math.max(0, Math.min(1, (pos.s - dist[ip]!) / span)) : 0;
+      p = a + (b - a) * f;
+      dir = b > a ? 1 : -1;
+    } else if (ip >= 0 && ip === pos.index && pos.state !== 'moving') {
+      // am Endhalt bzw. letzter Hauptweg-Halt: Richtung aus dem Weg davor
+      let prev = -1;
+      for (let k = ip - 1; k >= 0; k--)
+        if (at(k) !== undefined && at(k) !== at(ip)) {
+          prev = k;
+          break;
+        }
+      if (prev < 0) continue;
+      p = at(ip)!;
+      dir = p > at(prev)! ? 1 : -1;
+    } else continue;
+    const n = ids.length;
+    const nextIdx = pos.state === 'moving' ? Math.min(pos.index + 1, n - 1) : pos.index;
+    vehicles.push({
+      id: vehicleId(inst),
+      pos: Math.round(p * 1000) / 1000,
+      dir,
+      delay: pred.delays
+        ? Math.round(
+            pos.state === 'moving' ? pred.delays.arr[nextIdx]! : pred.delays.dep[pos.index]!,
+          )
+        : null,
+      headsign: trip.headsign,
+    });
+  }
+  return {
+    lineId,
+    stations: trunk.map((id) => ({
+      id,
+      name: model.stations.find((s) => s.id === id)?.name ?? model.stops.get(id)?.name ?? id,
+    })),
+    vehicles,
+  };
 }

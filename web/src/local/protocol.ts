@@ -1,5 +1,5 @@
 /** Nachrichten zwischen App und Fahrplan-Worker (Handy-Version ohne Server). */
-import type { LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
+import type { LineSchema, LiveSnapshot, StopDepartures, VehicleDetail } from '@dl/shared';
 import type { FeatureCollection } from 'geojson';
 
 export type WorkerRequest =
@@ -10,11 +10,16 @@ export type WorkerRequest =
   | { type: 'tlms'; on: boolean; url: string }
   | { type: 'call'; id: number; method: 'snapshot'; now: number }
   | { type: 'call'; id: number; method: 'vehicle'; now: number; vehicleId: string }
-  | { type: 'call'; id: number; method: 'departures'; now: number; stopId: string };
+  | { type: 'call'; id: number; method: 'departures'; now: number; stopId: string }
+  | { type: 'call'; id: number; method: 'schema'; now: number; lineId: string };
 
 export type WorkerResponse =
   | { type: 'ready'; trips: number; ms: number; tripIds: string }
   | { type: 'initError'; message: string }
   /** Liniennetz der Stadt angewendet: neue Netzlinien für die Karte */
   | { type: 'network'; network: FeatureCollection; info: string }
-  | { type: 'result'; id: number; value: LiveSnapshot | VehicleDetail | StopDepartures | null };
+  | {
+      type: 'result';
+      id: number;
+      value: LiveSnapshot | VehicleDetail | StopDepartures | LineSchema | null;
+    };

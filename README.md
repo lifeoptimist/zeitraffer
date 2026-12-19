@@ -15,9 +15,18 @@ Halte, eine Haltestelle ihre Abfahrten.
   Kamenz). Marker zeigen die Liniennummer in der Linienfarbe und eine Richtungsspitze:
   Straßenbahn eckig, Bus rund, S-Bahn als grünes „S“ in Pillenform.
 - Ruhige, eigene Kartengestaltung in Hell und Dunkel (folgt dem System), DVB-Gelb als Akzent.
+  Elbe und Grünflächen leicht betont, nachts leuchten die Linien dezent. Ab Zoom 15,5 zeigt die
+  Karte Gebäude in 3D (Würfel-Knopf oder mit zwei Fingern neigen).
+- Fahrzeugmarker per WebGL: viele Fahrzeuge ohne Ruckeln, sanft drehende Richtungsspitze. Ganz
+  nah wird das Fahrzeug in echter Länge gezeichnet (Straßenbahn 45 m, Bus 18 m, S-Bahn 68 m).
+  Marker mit älterer Echtzeitmeldung werden blasser, ein oranges „!“ zeigt eine Störung.
+- **Linienverlauf** (bei hervorgehobener Linie): Schema im U-Bahn-Plan-Stil mit allen Fahrzeugen
+  der Linie, links in die eine, rechts in die andere Richtung.
+- **Störungshinweise** aus dem Echtzeit-Feed (Umleitung, Ausfall …) an Fahrzeug und Abfahrt.
 - **Fahrzeugdetails** (Bottom Sheet): Linie, Ziel, Verspätung, nächste Halte mit Prognose,
   Datenquelle und „Folgen“ (Karte fährt mit).
-- **Haltestelle**: Abfahrten mit Steig, Verspätung, Ausfällen und Countdown.
+- **Haltestelle**: Abfahrten mit Steig, Verspätung, Ausfällen und sekundengenauem Countdown
+  (unter 90 s). Ändert sich eine Verspätung, wird sie kurz hervorgehoben.
 - Filter nach Verkehrsmittel und Linie, Favoriten (lokal im Browser gespeichert), Suche nach
   Haltestellen und Linien, „Mein Standort“.
 - **Ehrliche Datenlage**: Jedes Fahrzeug trägt seine Quelle: *Echtzeit* (Fahrplan plus gemeldete
@@ -43,8 +52,9 @@ Für den Alltag braucht Dresden Live **keinen eigenen Server und keinen Rechner*
 2. Die Android-App lädt diese Seite. Die Web-App rechnet alle Positionen selbst auf dem Handy,
    in einem Hintergrund-Thread (Web Worker) mit demselben Code wie der Server.
 3. Den Echtzeit-Feed von gtfs.de holt die App direkt ab. Der Feed sendet keine CORS-Header,
-   deshalb kann ihn eine Webseite nicht selbst laden. Die App holt ihn nativ und reicht ihn an
-   die Seite weiter. Unveränderte Feeds erkennt sie am `ETag` und lädt sie nicht neu.
+   deshalb kann ihn eine Webseite nicht selbst laden. Die App holt ihn nativ, behält nur die
+   Fahrten im Dresdner Fahrplan (aus ca. 6 MB werden ca. 0,5 MB) und reicht sie an die Seite
+   weiter. Unveränderte Feeds erkennt sie am `ETag` und lädt sie nicht neu.
 4. Das Liniennetz der Stadt (für die echten Streckenverläufe und Steignummern) lädt das Handy
    ebenfalls selbst, direkt bei der Landeshauptstadt Dresden. Es wird eine Woche
    zwischengespeichert. Warum es nicht über GitHub verteilt wird, steht unten bei den Lizenzen.
@@ -56,7 +66,32 @@ abrufen“ wählen: 30 s, 1 min (Standard), 2 min oder aus. Bei 1 min sind das e
 geöffneter App. Im Hintergrund lädt die App nichts.
 
 **Im Browser** (ohne App) funktioniert die Seite auch, aber nur mit Fahrplanpositionen. Sie sagt
-das auch so an.
+das auch so an. Mit einem eigenen kleinen Proxy gibt es auch im Browser Echtzeit (siehe unten).
+
+**Schneller Start.** Die Karte öffnet an der zuletzt gezeigten Stelle. Die auf dem Handy
+berechneten Streckenverläufe werden bis zu 7 Tage zwischengespeichert, Fahrplandateien tragen
+ihren Stand in der Adresse und kommen danach direkt aus dem Cache.
+
+### Echtzeit im Browser (optional)
+
+Unter `proxy/` liegt ein winziger Proxy (eine Datei, keine Abhängigkeiten), der den Feed von
+gtfs.de alle 20 s abholt, auf die Dresdner Fahrten filtert und mit CORS-Header ausliefert. Er
+läuft kostenlos z. B. bei Cloudflare Workers oder Deno Deploy und braucht **keine Geheimnisse**.
+
+1. `npm run build:proxy` (oder die fertigen Dateien aus `proxy/dist/` nehmen).
+2. Cloudflare: neuen Worker anlegen, Inhalt von `proxy/dist/rt-proxy-cloudflare.js` einfügen.
+   Deno Deploy: neues Projekt mit `proxy/dist/rt-proxy-deno.js`.
+3. Variablen (keine davon ist geheim): `TRIPS_URL` =
+   `https://lifeoptimist.github.io/zeitraffer/data/trips.txt` (Fahrtenliste für den Filter;
+   ohne sie liefert der Proxy den ganzen Feed, ca. 6 MB), optional `ALLOW_ORIGIN` =
+   `https://lifeoptimist.github.io` (Standard `*`).
+4. Im GitHub-Repository unter *Settings → Secrets and variables → Actions → Variables* die
+   Variable `RT_PROXY_URL` mit der Adresse des Proxys anlegen (das ist keine geheime Angabe)
+   und den Workflow „Pages“ neu starten.
+
+Ohne die Variable bleibt die Browser-Version wie bisher bei Fahrplanpositionen. Der Proxy ruft
+den Feed höchstens alle 20 s ab, egal wie viele Leute die Seite offen haben, und gibt die
+Echtzeitdaten unter CC BY-SA mit Namensnennung weiter (siehe Lizenzen).
 
 **Einrichtung (einmalig):** Das Repository muss öffentlich sein (GitHub Pages ist für private
 Repositories kostenpflichtig). Dann unter *Settings → Pages → Build and deployment → Source*
@@ -115,7 +150,8 @@ Wer einen eigenen Server betreibt (z. B. für TLMS), kann ihn unter „Ansicht �
 der Fehlerseite über „Server-Einstellungen“ eintragen. Die App prüft die Verbindung, bevor sie
 die Adresse speichert. „Ohne eigenen Server nutzen“ schaltet zurück.
 
-Was die App zusätzlich zur Webseite macht: Echtzeit-Feed nativ durchreichen, Standort nativ
+Was die App zusätzlich zur Webseite macht: Echtzeit-Feed nativ filtern und durchreichen,
+TLMS (falls zugeschaltet), kurzes haptisches Feedback beim Antippen, Standort nativ
 (WebViews erlauben die Standort-API sonst nur über https), Zurück-Taste schließt zuerst das
 offene Sheet, Statusleiste passend zu Hell/Dunkel, kein Datenabruf im Hintergrund, Adaptive Icon
 inkl. Themen-Icon.
@@ -127,6 +163,13 @@ sudo apt install android-sdk-platform-23 aapt apksigner zipalign dalvik-exchange
 android/build.sh            # → dist/dresden-live.apk
 node scripts/gen-android-icons.mjs   # Icons neu rendern (nur nach Änderung am Logo)
 ```
+
+**Updates.** Die jeweils aktuelle APK liegt unter `web/public/app/` (mit `app.json`). Ist sie
+neuer als die installierte App, zeigt die App oben einen Hinweis mit Download-Link. Nach einem
+neuen Build: APK dorthin kopieren und `versionCode` in `app.json` erhöhen.
+
+Die App bleibt bewusst eine Java-Hülle ohne Gradle: Sie hat nur eine Aktivität, und Kotlin samt
+Gradle-Plugin würde die APK um ein Vielfaches vergrößern, ohne sichtbaren Vorteil.
 
 Beim ersten Bauen erzeugt das Skript einen Signaturschlüssel in `android/keystore/`. Er ist per
 `.gitignore` vom Repository ausgeschlossen. Für Updates denselben Schlüssel behalten, sonst muss
@@ -198,13 +241,15 @@ server/   Node/TypeScript, Fastify
             (OGC API), S-Bahn-Gleise (OpenStreetMap)
   geo/      Netzgraph aus Liniengeometrien, Routing je Fahrtmuster
   core/     Kalender, Zeitrechnung, Interpolation, Live-Berechnung (rein funktional, getestet)
-  rt/       GTFS-RT-Poller (ETag, Backoff), TLMS-WebSocket-Client
+  rt/       GTFS-RT-Poller (ETag, Backoff), eigener Protobuf-Decoder und -Filter, TLMS-Client
   app.ts    HTTP-API und Server-Sent Events
 web/      Vite, React, TypeScript, MapLibre GL
   map/      Kartenstil, Linien- und Haltestellen-Layer, Fahrzeug-Overlay mit 60 fps
   live/     SSE-Client, Uhrabgleich, Überblendung zwischen Snapshots
   local/    Handy-Version: Fahrplan-Worker (nutzt server/core), Echtzeit- und Liniennetz-Abruf
-  components/  Bottom Sheets, Suche, Filter, Statusbanner
+  components/  Bottom Sheets, Suche, Filter, Statusbanner, Linienverlauf
+proxy/    Optionaler Echtzeit-Proxy für die Browser-Version (Cloudflare Workers / Deno)
+android/  WebView-Hülle (Java, ohne Gradle)
 ```
 
 **Datenfluss.** Der Server hält den DVB-Fahrplan im Speicher und fragt alle 30 s den
@@ -215,9 +260,16 @@ blendet neue Snapshots weich über. So laufen die Fahrzeuge flüssig, ohne dass 
 Fahrplanlogik braucht.
 
 **Position.** Die Fahrplanzeiten sind minutengenau. Mehrere Halte in derselben Minute werden nach
-Entfernung aufgeteilt, und es werden Haltezeiten angenommen (Straßenbahn 20 s, Bus 15 s). Echtzeit
-wird nach den GTFS-RT-Regeln auf die folgenden Halte fortgeschrieben. Die Position folgt dann der
-echten Streckengeometrie, mit sanftem Anfahren und Bremsen.
+Entfernung aufgeteilt, und es werden Haltezeiten angenommen (Straßenbahn 20 s, Bus 15 s).
+Zwischen zwei Halten fährt jedes Fahrzeug mit einem Fahrprofil: gleichmäßig beschleunigen,
+fahren, bremsen (Straßenbahn 1,0/1,1 m/s², Bus 1,1/1,2, S-Bahn 0,7/0,8). Ist ein Abschnitt zu
+kurz für die Reisegeschwindigkeit, wird ohne Fahrtphase direkt gebremst.
+
+**Verspätungsprognose.** Echtzeit wird nach den GTFS-RT-Regeln auf die folgenden Halte
+fortgeschrieben, aber nicht starr: Eine Verspätung baut sich mit der Fahrzeit langsam ab (4 % der
+Fahrzeit, Fahrzeiten sind knapp mit Puffer geplant), und ein zu frühes Fahrzeug wartet an den
+nächsten Halten ab (Verfrühung halbiert sich je Halt). Anschlussfahrten desselben Fahrzeugs
+lassen sich nicht verketten: Der Fahrplan enthält keine Umlaufnummern (`block_id`).
 
 **Streckengeometrie.** Die Stadt Dresden veröffentlicht die Linienverläufe als ungerichtete
 Einzelstücke. Daraus baut der Server einen Netzgraphen und sucht für jede Haltefolge den Weg
@@ -244,8 +296,12 @@ gzip). Der Web Worker baut daraus dasselbe Modell wie der Server und liefert der
 5 s denselben Snapshot wie `/api/live`. Die Oberfläche merkt keinen Unterschied.
 
 **API.** `GET /api/live` (SSE, `?tlms=1` schaltet TLMS zu), `/api/meta`, `/api/network`
-(GeoJSON, ETag), `/api/vehicles/:id`, `/api/stops/:id/departures?limit=30`, `/api/status`,
-`/api/health`.
+(GeoJSON, ETag), `/api/vehicles/:id`, `/api/stops/:id/departures?limit=30`,
+`/api/lines/:id/schema`, `/api/status`, `/api/health`.
+
+**Nicht umgesetzt.** Die VVO-WebAPI (Abfahrtsmonitor) ist inoffiziell und nennt keine Lizenz,
+deshalb nutzt die App sie nicht. Gelenkbusse und Doppeltraktionen lassen sich nicht anzeigen,
+weil weder Fahrplan noch Echtzeit-Feed das Fahrzeug nennen.
 
 Details zu allen Quellen und den Prüfergebnissen stehen in
 [docs/datenquellen.md](docs/datenquellen.md).
@@ -266,9 +322,10 @@ WCAG-Kontrast gewählt.
 | Echtzeit (GTFS-RT TripUpdates) | [gtfs.de](https://gtfs.de/de/realtime/) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); VVO-Anteil DL-DE->BY-2.0 |
 | Liniennetz und Steige | [Landeshauptstadt Dresden, OGC API](https://kommisdd.dresden.de/net4/public/ogcapi/) (Themenstadtplan) | Öffentlicher Dienst der Landeshauptstadt Dresden; die API nennt keine Lizenz (Stand 12/2026, siehe unten). Namensnennung „Landeshauptstadt Dresden“ |
 | S-Bahn-Fahrplan (GTFS, Regionalverkehr) | [DELFI e.V.](https://www.delfi.de) über [gtfs.de](https://gtfs.de) (`rv_free`) | wie Soll-Fahrplan: DL-DE->BY-2.0; Namensnennung „DELFI e.V. / gtfs.de“ |
-| S-Bahn-Gleise | [OpenStreetMap](https://www.openstreetmap.org), Linienrelationen über die offizielle API | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Abgeleitete Gleisverläufe im Export stehen ebenfalls unter ODbL |
+| S-Bahn-Gleise, Straßenbahn- und Busverläufe im öffentlichen Export | [OpenStreetMap](https://www.openstreetmap.org), Linienrelationen (`route=train/tram/bus`, Betreiber DVB/VVO/Oberelbe) über die offizielle API | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Abgeleitete Gleisverläufe im Export stehen ebenfalls unter ODbL |
 | Kartenkacheln | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org) | Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/) |
-| TLMS (optional, standardmäßig aus) | [tlm.solutions](https://tlm.solutions), Community-Projekt | Lizenz nicht angegeben; nur privat nutzen, vor Weitergabe beim Projekt nachfragen |
+| TLMS (optional, standardmäßig aus; Server und Handy-Version) | [tlm.solutions](https://tlm.solutions), Community-Projekt | Lizenz nicht angegeben; nur privat nutzen, vor Weitergabe beim Projekt nachfragen. Wird nur angezeigt, nicht weitergegeben |
+| Störungshinweise | im Echtzeit-Feed von gtfs.de (Service Alerts) | wie Echtzeit: CC BY-SA 4.0 |
 | Abgleich (nur Testskript) | VVO-WebAPI `webapi.vvo-online.de` | inoffiziell, keine Lizenzangabe; nur sparsam für den Abgleich genutzt, nicht in der App |
 
 Die App zeigt die Namensnennung dauerhaft in der Karte (Knopf „i“ unten rechts). Die Daten
@@ -286,13 +343,14 @@ nicht automatisch auslesen. Die App nutzt die Daten nur für die Streckenführun
 und lädt höchstens wöchentlich. Ohne diese Daten fällt die App auf gerade Verbindungen zwischen
 den Halten zurück.
 
-Die S-Bahn-Gleise aus OpenStreetMap stehen unter der ODbL, die die Weitergabe mit Namensnennung
+Die Gleise und Linienverläufe aus OpenStreetMap stehen unter der ODbL, die die Weitergabe mit Namensnennung
 ausdrücklich erlaubt. Der öffentliche Export enthält sie deshalb. Die Namensnennung steht in der
 Karte und unter „Ansicht“, abgeleitete Daten werden unter derselben Lizenz weitergegeben.
 
 Weil die Lizenz ungeklärt ist, **verteilt dieses Projekt die Daten der Stadt nicht weiter**: Der
-öffentliche Export auf GitHub Pages (`--public`) enthält für Straßenbahn und Bus nur Daten aus
-dem GTFS-Fahrplan, also Luftlinien zwischen den Halten und keine Steignummern. Die Handy-Version lädt das Liniennetz
+öffentliche Export auf GitHub Pages (`--public`) enthält für Straßenbahn und Bus nur Verläufe aus
+den OpenStreetMap-Linienrelationen (ODbL) und keine Steignummern. Wo OSM keinen passenden Weg
+hat, wird gerade verbunden. Die Handy-Version lädt das Liniennetz
 direkt bei der Stadt (die OGC API erlaubt das per CORS) und rechnet die Verläufe auf dem Gerät.
 Das entspricht der Nutzung durch den privaten Server. Sollte die Stadt eine offene Lizenz nennen,
 kann der Export die Verläufe auch gleich enthalten (Export ohne `--public`).
