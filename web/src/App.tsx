@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { LineInfo, Meta } from '@dl/shared';
+import { ApiError, api } from './api';
+import { BottomSheet } from './components/BottomSheet';
+import { Icon } from './components/common';
+import { FilterSheet } from './components/FilterSheet';
+import { SearchBar } from './components/Search';
+import { StatusBanner } from './components/StatusBanner';
+import { StopSheet } from './components/StopSheet';
+import { VehicleSheet } from './components/VehicleSheet';
+import {
+  DEFAULT_FILTERS,
+  useDarkMode,
+  useFavorites,
+  useFilters,
+  useNow,
+  usePersistent,
+  useReducedMotion,
+  useWide,
+} from './hooks/prefs';
+import { liveStore } from './live/store';
+import { type MapHandle, MapView } from './map/MapView';
+
+type Selection =
+  { kind: 'vehicle'; id: string } | { kind: 'stop'; id: string } | { kind: 'filter' } | null;
+
+function hideSplash() {
+  document.getElementById('splash')?.classList.add('hidden');
+}
+
+export function App() {
+  const dark = useDarkMode();
+  const reducedMotion = useReducedMotion();
+  const wide = useWide();
+  const now = useNow(5000);
+  const live = useSyncExternalStore(liveStore.subscribe, liveStore.getState);
+
+  const [meta, setMeta] = useState<Meta | null>(null);
+  const [metaError, setMetaError] = useState<string | null>(null);
+  const [network, setNetwork] = useState<GeoJSON.FeatureCollection | null>(null);
+  const [filters, setFilters] = useFilters();
+  const [favorites, toggleFavorite] = useFavorites();
+  const [tlms, setTlms] = usePersistent<boolean>('dl.tlms.v1', false);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [follow, setFollow] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [userPos, setUserPos] = useState<[number, number] | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [mapError, setMapError] = useState(false);
+  const mapRef = useRef<MapHandle>(null);
+  const watchId = useRef<number | null>(null);
+
+  // Metadaten und Netz laden (mit Wiederholung, solange der Server den Fahrplan noch baut)
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const m = await api.meta();
+        if (!alive) return;
+        setMeta(m);
+        setMetaError(null);
+        hideSplash();
+        const n = await api.network().catch(() => null);
+        if (alive && n) setNetwork(n);
+      } catch (e) {
+        if (!alive) return;
+        setMetaError(
+          e instanceof ApiError && e.status === 503
+            ? 'Fahrplan wird vorbereitet …'
+            : 'Server nicht erreichbar',
+        );
+        hideSplash();
+        timer = window.setTimeout(load, 5000);
+      }
+    };
+    void load();
+    const fallback = window.setTimeout(hideSplash, 8000);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+      window.clearTimeout(fallback);
+    };
+  }, []);
+
+  useEffect(() => {
+    liveStore.connect(tlms);
+    return () => liveStore.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => liveStore.setTlms(tlms), [tlms]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 4500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const lineMap = useMemo(
+    () => new Map<string, LineInfo>((meta?.lines ?? []).map((l) => [l.id, l])),
+    [meta],
+  );
+  const stopMap = useMemo(() => new Map((meta?.stops ?? []).map((s) => [s.id, s])), [meta]);
+
+  const visibleLines = useMemo(() => {
+    const s = new Set<string>();
+    for (const l of meta?.lines ?? []) {
+      if (highlight) {
+        if (l.id === highlight) s.add(l.id);
+        continue;
+      }
+      if (!filters.modes[l.mode]) continue;
+      if (filters.hidden.includes(l.id)) continue;
+      if (filters.onlyFavorites && favorites.length && !favorites.includes(l.id)) continue;
+      s.add(l.id);
+    }
+    return s;
+  }, [meta, filters, favorites, highlight]);
+
+  const filterActive =
+    JSON.stringify({ ...filters }) !== JSON.stringify(DEFAULT_FILTERS) &&
+    (meta?.lines.length ?? 0) > 0;
+
+  const selectVehicle = useCallback((id: string) => {
+    setSelection({ kind: 'vehicle', id });
+    setFollow(false);
+    const pos = mapRef.current?.vehiclePosition(id);
+    if (pos) mapRef.current?.flyTo(pos[0], pos[1], 14.5);
+  }, []);
+
+  const selectStop = useCallback(
+    (id: string) => {
+      // Steig-ID → Station
+      const station = stopMap.get(id) ?? meta?.stops.find((s) => s.id === id);
+      setSelection({ kind: 'stop', id: station?.id ?? id });
+      setFollow(false);
+      if (station) mapRef.current?.flyTo(station.lon, station.lat, 15.5);
+    },
+    [stopMap, meta],
+  );
+
+  const close = useCallback(() => {
+    setSelection(null);
+    setFollow(false);
+  }, []);
+
+  const locate = () => {
+    if (!('geolocation' in navigator)) {
+      setToast('Standort wird von diesem Browser nicht unterstützt.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        const pos: [number, number] = [p.coords.longitude, p.coords.latitude];
+        setUserPos(pos);
+        mapRef.current?.flyTo(pos[0], pos[1], 15);
+        if (watchId.current === null) {
+          watchId.current = navigator.geolocation.watchPosition(
+            (q) => setUserPos([q.coords.longitude, q.coords.latitude]),
+            () => undefined,
+            { enableHighAccuracy: true, maximumAge: 10_000 },
+          );
+        }
+      },
+      (err) =>
+        setToast(
+          err.code === err.PERMISSION_DENIED
+            ? 'Standortzugriff wurde nicht erlaubt. Du kannst ihn in den Browser-Einstellungen freigeben.'
+            : 'Standort konnte nicht ermittelt werden.',
+        ),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
+    );
+  };
+
+  useEffect(
+    () => () => {
+      if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    },
+    [],
+  );
+
+  const sheetOpen = selection !== null;
+  const selectedStop = selection?.kind === 'stop' ? stopMap.get(selection.id) : undefined;
+  const showEmpty =
+    meta && live.connection === 'open' && live.status?.schedule.ok && live.vehicleCount === 0;
+
+  return (
+    <div className={`app ${sheetOpen ? 'sheet-is-open' : ''} ${wide ? 'wide' : ''}`}>
+      <MapView
+        ref={mapRef}
+        meta={meta}
+        network={network}
+        dark={dark}
+        reducedMotion={reducedMotion}
+        visibleLines={visibleLines}
+        highlightLine={highlight}
+        selectedVehicle={selection?.kind === 'vehicle' ? selection.id : null}
+        selectedStop={selection?.kind === 'stop' ? selection.id : null}
+        follow={follow}
+        userPos={userPos}
+        inset={
+          sheetOpen && selection?.kind !== 'filter'
+            ? wide
+              ? { bottom: 0, left: 420 }
+              : { bottom: Math.round(window.innerHeight * 0.5), left: 0 }
+            : { bottom: 0, left: 0 }
+        }
+        onSelectVehicle={selectVehicle}
+        onSelectStop={selectStop}
+        onMapClick={close}
+        onUserPan={() => setFollow(false)}
+        onMapError={() => setMapError(true)}
+      />
+
+      <div className="overlay-top">
+        <SearchBar
+          lines={meta?.lines ?? []}
+          stops={meta?.stops ?? []}
+          lineMap={lineMap}
+          disabled={!meta}
+          filterActive={filterActive}
+          onOpenFilter={() => setSelection({ kind: 'filter' })}
+          onPickLine={(id) => {
+            setHighlight(id);
+            setSelection(null);
+            mapRef.current?.fitLine(id);
+          }}
+          onPickStop={selectStop}
+        />
+        {highlight ? (
+          <div className="chip-bar">
+            <button
+              type="button"
+              className="hl-chip"
+              onClick={() => setHighlight(null)}
+              aria-label="Hervorhebung aufheben"
+            >
+              <span
+                className="line-dot"
+                style={{ background: lineMap.get(highlight)?.color }}
+                aria-hidden="true"
+              />
+              Nur Linie {lineMap.get(highlight)?.name}
+              <span aria-hidden="true" className="x">
+                ×
+              </span>
+            </button>
+          </div>
+        ) : null}
+        <StatusBanner
+          connection={live.connection}
+          status={live.status}
+          lastSnapshot={live.lastSnapshot}
+          mapError={mapError}
+          now={now}
+        />
+        {!meta && metaError ? (
+          <div className="banners" role="status">
+            <div className="banner info">{metaError}</div>
+          </div>
+        ) : null}
+        {showEmpty ? (
+          <div className="banners" role="status">
+            <div className="banner info">Gerade ist kein Fahrzeug unterwegs (Betriebspause).</div>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="fab-stack">
+        <button type="button" className="fab" onClick={locate} aria-label="Mein Standort">
+          <Icon name="locate" />
+        </button>
+      </div>
+
+      <div className="live-pill" aria-live="off">
+        <span className={`live-dot ${live.connection}`} aria-hidden="true" />
+        {live.connection === 'open'
+          ? `${live.vehicleCount} Fahrzeuge`
+          : live.connection === 'connecting'
+            ? 'Verbinde …'
+            : 'Offline'}
+      </div>
+
+      <BottomSheet open={selection?.kind === 'vehicle'} label="Fahrzeug" onClose={close}>
+        {selection?.kind === 'vehicle' ? (
+          <VehicleSheet
+            id={selection.id}
+            lines={lineMap}
+            follow={follow}
+            onToggleFollow={() => setFollow((f) => !f)}
+            onSelectStop={selectStop}
+          />
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet
+        open={selection?.kind === 'stop'}
+        label={`Haltestelle ${selectedStop?.name ?? ''}`}
+        onClose={close}
+      >
+        {selectedStop ? (
+          <StopSheet
+            stop={selectedStop}
+            lines={lineMap}
+            favorites={favorites}
+            onSelectVehicle={selectVehicle}
+          />
+        ) : null}
+      </BottomSheet>
+
+      <BottomSheet open={selection?.kind === 'filter'} label="Filter" onClose={close} size="full">
+        <FilterSheet
+          lines={meta?.lines ?? []}
+          filters={filters}
+          setFilters={setFilters}
+          favorites={favorites}
+          toggleFavorite={toggleFavorite}
+          tlms={tlms}
+          setTlms={setTlms}
+          status={live.status}
+          now={now}
+        />
+      </BottomSheet>
+
+      {toast ? (
+        <div className="toast" role="alert">
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}

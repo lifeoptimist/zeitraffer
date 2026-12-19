@@ -1,0 +1,373 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import type { LineInfo, Meta } from '@dl/shared';
+import { liveStore, type AnimatedVehicle } from '../live/store';
+import { buildStyle } from './style';
+import { VehicleOverlay } from './VehicleOverlay';
+
+export interface MapHandle {
+  flyTo(lon: number, lat: number, zoom?: number): void;
+  fitLine(lineId: string): void;
+  vehiclePosition(id: string): [number, number] | null;
+}
+
+interface Props {
+  meta: Meta | null;
+  network: GeoJSON.FeatureCollection | null;
+  dark: boolean;
+  reducedMotion: boolean;
+  visibleLines: Set<string>;
+  highlightLine: string | null;
+  selectedVehicle: string | null;
+  selectedStop: string | null;
+  follow: boolean;
+  userPos: [number, number] | null;
+  /** Vom Sheet verdeckter Bereich, damit Zentrierung im sichtbaren Teil passiert */
+  inset: { bottom: number; left: number };
+  onSelectVehicle(id: string): void;
+  onSelectStop(id: string): void;
+  onMapClick(): void;
+  onUserPan(): void;
+  onMapError(msg: string): void;
+}
+
+const DRESDEN: [number, number] = [13.7373, 51.0504];
+const BOUNDS: [[number, number], [number, number]] = [
+  [13.45, 50.9],
+  [14.05, 51.2],
+];
+
+function addOverlayLayers(map: MlMap, dark: boolean) {
+  if (!map.getSource('network')) {
+    map.addSource('network', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] },
+    });
+  }
+  if (!map.getSource('stops')) {
+    map.addSource('stops', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  }
+  const casing = dark ? '#14171C' : '#FFFFFF';
+  if (!map.getLayer('network-casing')) {
+    map.addLayer({
+      id: 'network-casing',
+      type: 'line',
+      source: 'network',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+        'line-sort-key': ['-', 0, ['get', 'sort']],
+      },
+      paint: {
+        'line-color': casing,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 13, 4.5, 16, 8],
+        'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.15, 0.9],
+      },
+    });
+  }
+  if (!map.getLayer('network-line')) {
+    map.addLayer({
+      id: 'network-line',
+      type: 'line',
+      source: 'network',
+      layout: {
+        'line-cap': 'round',
+        'line-join': 'round',
+        'line-sort-key': ['-', 0, ['get', 'sort']],
+      },
+      paint: {
+        'line-color': ['get', 'color'],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2.5, 16, 5],
+        'line-opacity': [
+          'case',
+          ['boolean', ['feature-state', 'dim'], false],
+          0.12,
+          ['==', ['get', 'mode'], 'bus'],
+          0.75,
+          0.95,
+        ],
+      },
+    });
+  }
+  if (!map.getLayer('stops-dot')) {
+    map.addLayer({
+      id: 'stops-dot',
+      type: 'circle',
+      source: 'stops',
+      minzoom: 12.5,
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 12.5, 2, 15, 4.5, 17, 6.5],
+        'circle-color': dark ? '#E9EBEE' : '#FFFFFF',
+        'circle-stroke-color': dark ? '#4A525C' : '#3A3F45',
+        'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12.5, 1, 16, 1.8],
+        'circle-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 1],
+        'circle-stroke-opacity': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13, 1],
+      },
+    });
+  }
+  if (!map.getLayer('stops-selected')) {
+    map.addLayer({
+      id: 'stops-selected',
+      type: 'circle',
+      source: 'stops',
+      filter: ['==', ['get', 'id'], ''],
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 6, 16, 10],
+        'circle-color': '#FFD500',
+        'circle-stroke-color': dark ? '#14171C' : '#14171C',
+        'circle-stroke-width': 2.5,
+      },
+    });
+  }
+  if (!map.getLayer('stops-label')) {
+    map.addLayer({
+      id: 'stops-label',
+      type: 'symbol',
+      source: 'stops',
+      minzoom: 14.5,
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': ['Noto Sans Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 10.5, 17, 13],
+        'text-offset': [0, 1.1],
+        'text-anchor': 'top',
+        'text-max-width': 9,
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': dark ? '#D5D9DE' : '#2F3439',
+        'text-halo-color': dark ? '#14171C' : '#F4F4F1',
+        'text-halo-width': 1.6,
+      },
+    });
+  }
+}
+
+export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref) {
+  const el = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MlMap | null>(null);
+  const overlayRef = useRef<VehicleOverlay | null>(null);
+  const userMarker = useRef<maplibregl.Marker | null>(null);
+  const [styleTick, setStyleTick] = useState(0);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const darkRef = useRef(props.dark);
+
+  // Karte einmalig anlegen
+  useEffect(() => {
+    if (!el.current) return;
+    const map = new maplibregl.Map({
+      container: el.current,
+      style: buildStyle(darkRef.current),
+      center: DRESDEN,
+      zoom: 12.6,
+      minZoom: 9,
+      maxZoom: 18.5,
+      maxBounds: BOUNDS,
+      attributionControl: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      fadeDuration: 150,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.enable();
+    map.addControl(
+      new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: [
+          'Fahrplan: <a href="https://gtfs.de" target="_blank" rel="noopener">DELFI e.V. / gtfs.de</a>',
+          'Echtzeit: <a href="https://gtfs.de/de/realtime/" target="_blank" rel="noopener">gtfs.de</a> (CC BY-SA 4.0)',
+          'Liniennetz: <a href="https://kommisdd.dresden.de/net4/public/ogcapi/" target="_blank" rel="noopener">Landeshauptstadt Dresden</a>',
+        ],
+      }),
+      'bottom-right',
+    );
+    map.getCanvas().setAttribute('aria-label', 'Karte von Dresden mit Straßenbahn- und Buslinien');
+    mapRef.current = map;
+
+    // Quellenangabe auf kleinen Bildschirmen eingeklappt starten (bleibt per Knopf erreichbar)
+    map.once('load', () => {
+      if (window.innerWidth < 900) {
+        el.current
+          ?.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')
+          ?.classList.remove('maplibregl-compact-show');
+      }
+    });
+    map.on('style.load', () => {
+      addOverlayLayers(map, darkRef.current);
+      setStyleTick((t) => t + 1);
+    });
+    map.on('error', (e) => {
+      const msg = (e.error as Error | undefined)?.message ?? '';
+      if (/tiles|Failed to fetch|NetworkError|AJAXError/i.test(msg))
+        propsRef.current.onMapError(msg);
+    });
+    map.on('click', (e) => {
+      const target = e.originalEvent.target as HTMLElement | null;
+      if (target?.closest('button.veh')) return;
+      const f = map.queryRenderedFeatures(
+        [
+          [e.point.x - 10, e.point.y - 10],
+          [e.point.x + 10, e.point.y + 10],
+        ],
+        { layers: ['stops-dot'] },
+      )[0];
+      if (f?.properties?.id) propsRef.current.onSelectStop(String(f.properties.id));
+      else propsRef.current.onMapClick();
+    });
+    map.on('mouseenter', 'stops-dot', () => (map.getCanvas().style.cursor = 'pointer'));
+    map.on('mouseleave', 'stops-dot', () => (map.getCanvas().style.cursor = ''));
+    map.on('dragstart', () => propsRef.current.onUserPan());
+
+    overlayRef.current = new VehicleOverlay(map, liveStore, {
+      lines: new Map(),
+      isVisible: () => true,
+      onSelect: (id) => propsRef.current.onSelectVehicle(id),
+      reducedMotion: propsRef.current.reducedMotion,
+    });
+
+    return () => {
+      overlayRef.current?.destroy();
+      overlayRef.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Hell/Dunkel wechseln
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || darkRef.current === props.dark) return;
+    darkRef.current = props.dark;
+    map.setStyle(buildStyle(props.dark));
+  }, [props.dark]);
+
+  // Daten in die Quellen schreiben (auch nach Stilwechsel)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleTick) return;
+    const net = map.getSource('network') as GeoJSONSource | undefined;
+    if (net && props.network) {
+      net.setData({
+        ...props.network,
+        features: props.network.features.map((f, i) => ({ ...f, id: i })),
+      });
+    }
+    const stops = map.getSource('stops') as GeoJSONSource | undefined;
+    if (stops && props.meta) {
+      stops.setData({
+        type: 'FeatureCollection',
+        features: props.meta.stops.map((s) => ({
+          type: 'Feature',
+          properties: { id: s.id, name: s.name },
+          geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+        })),
+      });
+    }
+  }, [props.network, props.meta, styleTick]);
+
+  // Linien abdunkeln, die gefiltert sind oder nicht hervorgehoben
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleTick || !props.network) return;
+    const apply = () => {
+      props.network!.features.forEach((f, i) => {
+        const line = String(f.properties?.line ?? '');
+        const dim = props.highlightLine
+          ? line !== props.highlightLine
+          : !props.visibleLines.has(line);
+        map.setFeatureState({ source: 'network', id: i }, { dim });
+      });
+    };
+    if (map.isSourceLoaded('network')) apply();
+    else map.once('idle', apply);
+  }, [props.visibleLines, props.highlightLine, props.network, styleTick]);
+
+  // Overlay aktualisieren
+  useEffect(() => {
+    const lines = new Map<string, LineInfo>((props.meta?.lines ?? []).map((l) => [l.id, l]));
+    overlayRef.current?.update({
+      lines,
+      isVisible: (v: AnimatedVehicle) => props.visibleLines.has(v.data.lineId),
+      reducedMotion: props.reducedMotion,
+    });
+  }, [props.meta, props.visibleLines, props.reducedMotion]);
+
+  useEffect(() => {
+    overlayRef.current?.setSelected(props.selectedVehicle);
+    overlayRef.current?.setFollow(props.follow ? props.selectedVehicle : null);
+  }, [props.selectedVehicle, props.follow]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleTick || !map.getLayer('stops-selected')) return;
+    map.setFilter('stops-selected', ['==', ['get', 'id'], props.selectedStop ?? '']);
+  }, [props.selectedStop, styleTick]);
+
+  // Verdeckten Bereich als Kartenpadding setzen
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const padding = { top: 72, bottom: props.inset.bottom, left: props.inset.left, right: 0 };
+    if (propsRef.current.reducedMotion) map.setPadding(padding);
+    else map.easeTo({ padding, duration: 300 });
+  }, [props.inset.bottom, props.inset.left]);
+
+  // Standortpunkt
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!props.userPos) {
+      userMarker.current?.remove();
+      userMarker.current = null;
+      return;
+    }
+    if (!userMarker.current) {
+      const dot = document.createElement('div');
+      dot.className = 'user-dot';
+      dot.setAttribute('role', 'img');
+      dot.setAttribute('aria-label', 'Dein Standort');
+      userMarker.current = new maplibregl.Marker({ element: dot })
+        .setLngLat(props.userPos)
+        .addTo(map);
+    } else {
+      userMarker.current.setLngLat(props.userPos);
+    }
+  }, [props.userPos]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      flyTo(lon, lat, zoom) {
+        const map = mapRef.current;
+        if (!map) return;
+        const z = Math.max(map.getZoom(), zoom ?? 15);
+        if (propsRef.current.reducedMotion) map.jumpTo({ center: [lon, lat], zoom: z });
+        else map.flyTo({ center: [lon, lat], zoom: z, duration: 900, essential: false });
+      },
+      fitLine(lineId) {
+        const map = mapRef.current;
+        const net = propsRef.current.network;
+        if (!map || !net) return;
+        const b = new maplibregl.LngLatBounds();
+        for (const f of net.features) {
+          if (f.properties?.line !== lineId || f.geometry.type !== 'LineString') continue;
+          for (const c of f.geometry.coordinates) b.extend(c as [number, number]);
+        }
+        if (b.isEmpty()) return;
+        map.fitBounds(b, {
+          padding: { top: 110, bottom: 220, left: 40, right: 40 },
+          duration: propsRef.current.reducedMotion ? 0 : 900,
+          maxZoom: 15,
+        });
+      },
+      vehiclePosition(id) {
+        return overlayRef.current?.positionOf(id) ?? null;
+      },
+    }),
+    [],
+  );
+
+  return <div ref={el} className="map" />;
+});

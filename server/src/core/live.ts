@@ -10,7 +10,7 @@ import type {
   VehicleDetail,
 } from '@dl/shared';
 import { encodeTrack } from '@dl/shared';
-import { toLonLat, toXY } from '../geo/geo.js';
+import { bearingXY, toLonLat, toXY } from '../geo/geo.js';
 import type { RealtimeSnapshot, TripRealtime } from '../rt/realtime.js';
 import type { Model, Trip } from './model.js';
 import {
@@ -227,8 +227,17 @@ export function buildVehicles(
           ? 'exact'
           : 'approx';
 
+    // Richtung: kurzes Stück voraus, am Linienende zurück
+    const sNow = Math.max(0, Math.min(line.length, pos.s + offset));
+    const ahead = Math.min(line.length, sNow + 12);
+    const bearing =
+      ahead - sNow > 1
+        ? bearingXY(line.at(sNow), line.at(ahead))
+        : bearingXY(line.at(Math.max(0, sNow - 12)), line.at(sNow));
+
     vehicles.push({
       id: vehicleId(inst),
+      bearing: Math.round(bearing),
       tripId: trip.id,
       lineId: trip.routeId,
       headsign: trip.headsign,

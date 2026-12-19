@@ -45,6 +45,8 @@ export interface LiveVehicle {
   state: 'waiting' | 'stopped' | 'moving';
   /** Name der nächsten bzw. aktuellen Haltestelle */
   nextStop: string;
+  /** Fahrtrichtung in Grad (0 = Nord) entlang der Strecke */
+  bearing: number;
   /** Delta-kodiert: [lon0*1e5, lat0*1e5, dLon1, dLat1, ...] als Ganzzahlen */
   track: number[];
 }

@@ -4,8 +4,14 @@
   "version": "0.1.0",
   "description": "Live-Karte der DVB-Straßenbahnen und -Busse in Dresden",
   "type": "module",
-  "workspaces": ["shared", "server", "web"],
-  "engines": { "node": ">=22.13" },
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "dev": "concurrently -k -n server,web -c yellow,cyan \"npm run dev -w server\" \"npm run dev -w web\"",
     "build": "npm run build -w server && npm run build -w web",
