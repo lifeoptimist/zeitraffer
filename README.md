@@ -167,7 +167,7 @@ WCAG-Kontrast gewählt.
 |---|---|---|
 | Soll-Fahrplan (GTFS) | [DELFI e.V.](https://www.delfi.de) über [gtfs.de](https://gtfs.de) (`nv_free`) | Daten des Verkehrsverbunds Oberelbe (VVO): [DL-DE->BY-2.0](https://www.govdata.de/dl-de/by-2-0); Namensnennung „DELFI e.V. / gtfs.de“ |
 | Echtzeit (GTFS-RT TripUpdates) | [gtfs.de](https://gtfs.de/de/realtime/) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); VVO-Anteil DL-DE->BY-2.0 |
-| Liniennetz und Steige | [Landeshauptstadt Dresden, OGC API](https://kommisdd.dresden.de/net4/public/ogcapi/) (Themenstadtplan) | Offene Daten der Landeshauptstadt Dresden, Namensnennung „Landeshauptstadt Dresden“ |
+| Liniennetz und Steige | [Landeshauptstadt Dresden, OGC API](https://kommisdd.dresden.de/net4/public/ogcapi/) (Themenstadtplan) | Öffentlicher Dienst der Landeshauptstadt Dresden; die API nennt keine Lizenz (Stand 12/2026, siehe unten). Namensnennung „Landeshauptstadt Dresden“ |
 | Kartenkacheln | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org) | Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/) |
 | TLMS (optional, standardmäßig aus) | [tlm.solutions](https://tlm.solutions), Community-Projekt | Lizenz nicht angegeben; nur privat nutzen, vor Weitergabe beim Projekt nachfragen |
 | Abgleich (nur Testskript) | VVO-WebAPI `webapi.vvo-online.de` | inoffiziell, keine Lizenzangabe; nur sparsam für den Abgleich genutzt, nicht in der App |
@@ -177,6 +177,14 @@ werden nur so oft abgerufen, wie es nötig ist: Echtzeit höchstens alle 30 s mi
 Fahrplan einmal täglich bedingt, das Liniennetz höchstens wöchentlich. Was die App abgeleitet
 weitergibt (Positionen, Abfahrten), steht unter denselben Bedingungen. Bei Weitergabe der
 Echtzeitdaten gilt also „Weitergabe unter gleichen Bedingungen“ (CC BY-SA).
+
+**Zum Liniennetz der Stadt:** Die OGC API (Ebenen „Straßenbahnlinien“, „Buslinien“,
+„Haltestellen Dresden – Barrierefreiheit“) gibt weder pro Ebene noch für den Dienst eine Lizenz
+an. Im Open-Data-Portal [opendata.dresden.de](https://opendata.dresden.de) ließ sich die Angabe
+nicht automatisch auslesen. Die App nutzt die Daten nur für die Streckenführung, nennt die Quelle
+und lädt höchstens wöchentlich. Vor einer Veröffentlichung über den privaten Gebrauch hinaus die
+Lizenz im Portal prüfen oder bei der Stadt nachfragen. Ohne diese Daten fällt die App auf gerade
+Verbindungen zwischen den Halten zurück.
 
 **Zu TLMS:** Der TLMS-Dienst war während der Entwicklung nicht erreichbar (HTTP 502). Der Client
 ist nach dem öffentlichen Quellcode des Projekts gebaut und fängt Fehler ab. Die App funktioniert
