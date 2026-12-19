@@ -1,0 +1,33 @@
+{
+  "name": "@dl/server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx watch --clear-screen=false src/main.ts",
+    "build": "esbuild src/main.ts src/import-cli.ts --bundle --platform=node --format=esm --target=node22 --outdir=dist --packages=external --sourcemap",
+    "start": "node --disable-warning=ExperimentalWarning dist/main.js",
+    "import": "NODE_OPTIONS=--disable-warning=ExperimentalWarning tsx src/import-cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@dl/shared": "*",
+    "@fastify/compress": "^8.0.1",
+    "@fastify/static": "^8.0.3",
+    "csv-parse": "^5.6.0",
+    "fastify": "^5.2.0",
+    "gtfs-realtime-bindings": "^1.1.1",
+    "https-proxy-agent": "^7.0.6",
+    "ws": "^8.18.0",
+    "yauzl": "^3.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "@types/yauzl": "^2.10.3",
+    "esbuild": "^0.24.2",
+    "tsx": "^4.19.2",
+    "vitest": "^2.1.8"
+  }
+}
