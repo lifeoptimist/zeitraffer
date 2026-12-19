@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import type { LineInfo, StopInfo } from '@dl/shared';
-import { normalize } from '../format';
+import { modeName, normalize } from '../format';
 import { EmptyState, Icon, LineBadge } from './common';
 
 type Result = { kind: 'line'; line: LineInfo } | { kind: 'stop'; stop: StopInfo };
@@ -163,7 +163,7 @@ export function SearchBar({
                     <LineBadge line={r.line} />
                     <span className="res-main">
                       <span className="res-title">
-                        {r.line.mode === 'tram' ? 'Straßenbahn' : 'Bus'} {r.line.name}
+                        {modeName(r.line.mode)} {r.line.name}
                       </span>
                       <span className="res-sub">Linienverlauf auf der Karte zeigen</span>
                     </span>

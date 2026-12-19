@@ -57,7 +57,11 @@ const BUS_PALETTE = [
   '#2B7A8C',
 ];
 
+/** S-Bahn: einheitlich grün mit weißem „S“, wie an den Bahnhöfen */
+export const SBAHN_COLOR = '#00843D';
+
 export function lineColor(name: string, mode: Mode): string {
+  if (mode === 'sbahn') return SBAHN_COLOR;
   if (mode === 'tram') return TRAM_COLORS[name] ?? '#5B6770';
   const n = parseInt(name, 10);
   const idx = Number.isFinite(n) ? n % BUS_PALETTE.length : name.length % BUS_PALETTE.length;
@@ -87,6 +91,7 @@ export function lineSort(name: string, mode: Mode): number {
   const n = parseInt(name, 10);
   const base = Number.isFinite(n) ? n : 999;
   const suffix = name.replace(/^\d+/, '').charCodeAt(0) || 0;
+  if (mode === 'sbahn') return 2000 + (parseInt(name.replace(/^S/, ''), 10) || 0);
   return (mode === 'tram' ? 0 : 1000) + base + suffix / 1000;
 }
 

@@ -78,7 +78,11 @@ async function init(url: string): Promise<void> {
     model = m;
     modelError = null;
     post({ type: 'ready', trips: m.trips.size, ms: Math.round(performance.now() - t0) });
-    if (!m.tripList.some((t) => t.pattern.quality !== 'approx')) void refineWithCityNet(m);
+    // Öffentlicher Export: Straßenbahn/Bus nur als Luftlinie → Liniennetz der Stadt nachladen
+    const cityShapesMissing = !m.tripList.some(
+      (t) => m.routes.get(t.routeId)?.mode !== 'sbahn' && t.pattern.quality !== 'approx',
+    );
+    if (cityShapesMissing) void refineWithCityNet(m);
   } catch (err) {
     modelError = err instanceof Error ? err.message : String(err);
     post({ type: 'initError', message: modelError });

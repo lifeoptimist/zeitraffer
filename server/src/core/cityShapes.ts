@@ -51,7 +51,11 @@ function recomputeTimes(m: Model): void {
 
 /** Entfernt alles, was aus dem städtischen Liniennetz stammt. */
 export function stripCityData(m: Model): void {
-  for (const p of patternsOf(m)) setShape(p, buildPatternShape(stopXY(m, p), null));
+  // S-Bahn-Verläufe stammen aus OpenStreetMap (ODbL) und bleiben erhalten
+  for (const p of patternsOf(m)) {
+    if (m.routes.get(p.routeId)?.mode === 'sbahn') continue;
+    setShape(p, buildPatternShape(stopXY(m, p), null));
+  }
   for (const s of m.stops.values()) s.platform = null;
   recomputeTimes(m);
 }
@@ -70,10 +74,10 @@ export function applyCityData(m: Model, ogc: OgcLines): CityStats {
   };
   const cache = new Map<string, XY[] | null>();
   const quality: Record<string, number> = {};
-  const pats = patternsOf(m);
+  const pats = patternsOf(m).filter((p) => m.routes.get(p.routeId)?.mode !== 'sbahn');
   for (const p of pats) {
     const r = m.routes.get(p.routeId);
-    if (!r) continue;
+    if (!r || r.mode === 'sbahn') continue;
     const shape = buildPatternShape(stopXY(m, p), networkRouter(nets[r.mode], r.name, cache));
     quality[shape.quality] = (quality[shape.quality] ?? 0) + 1;
     setShape(p, shape);
@@ -82,8 +86,9 @@ export function applyCityData(m: Model, ogc: OgcLines): CityStats {
   let platforms = 0;
   if (ogc.platforms?.length) {
     const match = platformMatcher(ogc.platforms);
+    const used = new Set(pats.flatMap((p) => p.stopIds)); // nur Straßenbahn-/Bushalte
     for (const s of m.stops.values()) {
-      if (!s.parent) continue;
+      if (!s.parent || !used.has(s.id)) continue;
       s.platform = match(s.name, s.lon, s.lat);
       if (s.platform) platforms++;
     }

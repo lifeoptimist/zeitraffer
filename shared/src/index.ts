@@ -3,7 +3,7 @@
  * Alle Zeiten sind Unix-Millisekunden, Koordinaten [lon, lat] in WGS84.
  */
 
-export type Mode = 'tram' | 'bus';
+export type Mode = 'tram' | 'bus' | 'sbahn';
 
 /** Herkunft einer Fahrzeugposition. */
 export type PositionSource = 'realtime' | 'schedule' | 'tlms';

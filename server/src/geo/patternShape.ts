@@ -69,13 +69,39 @@ export function networkRouter(
   net: Network | null,
   line: string,
   cache: Map<string, XY[] | null>,
+  maxAttach = 80,
 ): RouteFn | null {
   if (!net) return null;
   return (a, b) => {
     const key = `${line}|${a[0].toFixed(1)},${a[1].toFixed(1)}|${b[0].toFixed(1)},${b[1].toFixed(1)}`;
     if (cache.has(key)) return cache.get(key)!;
-    const r = net.route(a, b, line);
+    const r = net.route(a, b, line, maxAttach);
     const pts = r ? r.points : null;
+    cache.set(key, pts);
+    return pts;
+  };
+}
+
+/**
+ * Routenfunktion über mehrere Netze (z. B. je Fahrtrichtung ein Gleis):
+ * nimmt den kürzesten gefundenen Weg.
+ */
+export function multiNetworkRouter(
+  nets: Network[],
+  line: string,
+  cache: Map<string, XY[] | null>,
+  maxAttach = 80,
+): RouteFn | null {
+  if (!nets.length) return null;
+  return (a, b) => {
+    const key = `m|${line}|${a[0].toFixed(1)},${a[1].toFixed(1)}|${b[0].toFixed(1)},${b[1].toFixed(1)}`;
+    if (cache.has(key)) return cache.get(key)!;
+    let best: { points: XY[]; length: number } | null = null;
+    for (const n of nets) {
+      const r = n.route(a, b, line, maxAttach);
+      if (r && (!best || r.length < best.length)) best = r;
+    }
+    const pts = best ? best.points : null;
     cache.set(key, pts);
     return pts;
   };

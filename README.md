@@ -1,6 +1,6 @@
 # Dresden Live
 
-Live-Karte der DVB-Straßenbahnen und Stadtbusse in Dresden: eine Web-App (PWA, für das Handy
+Live-Karte der DVB-Straßenbahnen und Stadtbusse in Dresden sowie der S-Bahn Dresden: eine Web-App (PWA, für das Handy
 gemacht). Jedes Fahrzeug fährt flüssig über die echte Streckenführung. Die Position wird aus
 Fahrplan und Echtzeit-Verspätung berechnet. Ein Fahrzeug zeigt Ziel, Verspätung und die nächsten
 Halte, eine Haltestelle ihre Abfahrten.
@@ -10,8 +10,10 @@ Halte, eine Haltestelle ihre Abfahrten.
 
 ## Funktionen
 
-- Live-Karte mit allen Straßenbahnlinien 1–13 und Stadtbuslinien 61–99 (inkl. 98A–C).
-  Marker zeigen die Liniennummer in der Linienfarbe und eine Richtungsspitze.
+- Live-Karte mit allen Straßenbahnlinien 1–13 und Stadtbuslinien 61–99 (inkl. 98A–C) sowie den
+  S-Bahn-Linien S1, S2, S3 und S8 auf der ganzen Strecke (Meißen, Schöna, Flughafen, Freiberg,
+  Kamenz). Marker zeigen die Liniennummer in der Linienfarbe und eine Richtungsspitze:
+  Straßenbahn eckig, Bus rund, S-Bahn als grünes „S“ in Pillenform.
 - Ruhige, eigene Kartengestaltung in Hell und Dunkel (folgt dem System), DVB-Gelb als Akzent.
 - **Fahrzeugdetails** (Bottom Sheet): Linie, Ziel, Verspätung, nächste Halte mit Prognose,
   Datenquelle und „Folgen“ (Karte fährt mit).
@@ -145,7 +147,9 @@ API-Keys**: Alle Quellen sind frei abrufbar.
 | `RT_INTERVAL_MS` | `30000` | Abrufintervall Echtzeit (mindestens 30 s, der Feed ist ca. 15 MB groß) |
 | `RT_STALE_MS` | `240000` | Ab diesem Alter gilt Echtzeit als veraltet |
 | `SCHEDULE_REFRESH_HOUR` | `4` | Uhrzeit der täglichen Fahrplanprüfung |
-| `OGC_MAX_AGE_DAYS` | `7` | Wie oft das Liniennetz der Stadt neu geladen wird |
+| `OGC_MAX_AGE_DAYS` | `7` | Wie oft das Liniennetz der Stadt und die S-Bahn-Gleise (OSM) neu geladen werden |
+| `GTFS_RV_URL` | gtfs.de `rv_free` | Regionalverkehrs-Archiv mit der S-Bahn; leer = ohne S-Bahn |
+| `OSM_API` | `https://api.openstreetmap.org/api/0.6` | OpenStreetMap-API für die S-Bahn-Gleise |
 | `API_URL` | `http://localhost:8787` | Nur Vite-Dev-Server: Ziel der `/api`-Weiterleitung |
 
 `node:sqlite` gibt unter Node 22 eine „ExperimentalWarning“ aus. Die npm-Skripte blenden sie
@@ -184,7 +188,8 @@ jeden Halt Meldungen enthält.
 ```
 shared/   Gemeinsame Typen und Track-Kodierung (Server ↔ Client)
 server/   Node/TypeScript, Fastify
-  gtfs/     Download, Filter auf DVB-Linien, SQLite-Auszug, Liniennetz der Stadt (OGC API)
+  gtfs/     Download, Filter auf DVB-Linien und S-Bahn, SQLite-Auszug, Liniennetz der Stadt
+            (OGC API), S-Bahn-Gleise (OpenStreetMap)
   geo/      Netzgraph aus Liniengeometrien, Routing je Fahrtmuster
   core/     Kalender, Zeitrechnung, Interpolation, Live-Berechnung (rein funktional, getestet)
   rt/       GTFS-RT-Poller (ETag, Backoff), TLMS-WebSocket-Client
@@ -214,6 +219,19 @@ Einzelstücke. Daraus baut der Server einen Netzgraphen und sucht für jede Halt
 dieser Abschnitt gerade verbunden und als „angenähert“ markiert. Abdeckung: 99,8 % der
 Straßenbahn- und 95,4 % der Busabschnitte folgen der echten Strecke.
 
+**S-Bahn.** Fahrplan aus dem Regionalverkehrs-Archiv von gtfs.de (`rv_free`, ca. 9 MB). Übernommen
+werden die Fahrten der Linien S1, S2, S3 und S8, die Dresden Hbf berühren (dieselben
+Liniennamen gibt es auch in anderen Städten). Die Haltestellen-IDs sind in beiden Archiven
+gleich, deshalb zeigt z. B. der Hauptbahnhof Straßenbahn, Bus und S-Bahn in einer
+Abfahrtstafel. Die Kalender-IDs bedeuten in beiden Archiven Verschiedenes und bekommen ein
+Präfix. Die Gleise stammen aus den OpenStreetMap-Linienrelationen (`route=train`, je Linie und
+Richtung eine). Dafür werden die offizielle OSM-API (Ausschnitt um Dresden Hbf, dann je Relation
+`/full`) höchstens wöchentlich abgefragt. Weil OSM jede Richtung als eigenes Gleis führt, bekommt
+jede Relation ein eigenes Netz, und je Abschnitt gewinnt der kürzeste Weg. Abdeckung: 99,6 % der
+S-Bahn-Abschnitte folgen den Gleisen. Die übrigen 8 Abschnitte (S3 zwischen Dresden-Plauen und Hbf)
+fehlen in der OSM-Relation und sind als „angenähert“ markiert. Den Echtzeit-Feed nutzt die S-Bahn
+mit, ohne zusätzlichen Abruf.
+
 **Handy-Version.** `npm run export` schreibt den Fahrplan in ein kompaktes JSON-Format
 (`server/src/core/modelData.ts`: Koordinaten und Zeiten als Ganzzahl-Deltas, 6 MB roh, 0,4 MB
 gzip). Der Web Worker baut daraus dasselbe Modell wie der Server und liefert der Oberfläche alle
@@ -228,7 +246,8 @@ Details zu allen Quellen und den Prüfergebnissen stehen in
 
 ## Linienfarben
 
-Der GTFS-Feed enthält keine Linienfarben. Die Farben in `server/src/gtfs/dvb.ts` sind deshalb
+Der GTFS-Feed enthält keine Linienfarben. Die S-Bahn ist einheitlich grün (`#00843D`) mit
+weißer Schrift. Die Farben in `server/src/gtfs/dvb.ts` sind deshalb
 **selbst gewählt**: an den DVB-Liniennetzplan angelehnt, aber nicht offiziell. Busse bekommen
 Farben aus einer festen Palette. Die Textfarbe auf dem Marker wird automatisch nach
 WCAG-Kontrast gewählt.
@@ -240,6 +259,8 @@ WCAG-Kontrast gewählt.
 | Soll-Fahrplan (GTFS) | [DELFI e.V.](https://www.delfi.de) über [gtfs.de](https://gtfs.de) (`nv_free`) | Daten des Verkehrsverbunds Oberelbe (VVO): [DL-DE->BY-2.0](https://www.govdata.de/dl-de/by-2-0); Namensnennung „DELFI e.V. / gtfs.de“ |
 | Echtzeit (GTFS-RT TripUpdates) | [gtfs.de](https://gtfs.de/de/realtime/) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); VVO-Anteil DL-DE->BY-2.0 |
 | Liniennetz und Steige | [Landeshauptstadt Dresden, OGC API](https://kommisdd.dresden.de/net4/public/ogcapi/) (Themenstadtplan) | Öffentlicher Dienst der Landeshauptstadt Dresden; die API nennt keine Lizenz (Stand 12/2026, siehe unten). Namensnennung „Landeshauptstadt Dresden“ |
+| S-Bahn-Fahrplan (GTFS, Regionalverkehr) | [DELFI e.V.](https://www.delfi.de) über [gtfs.de](https://gtfs.de) (`rv_free`) | wie Soll-Fahrplan: DL-DE->BY-2.0; Namensnennung „DELFI e.V. / gtfs.de“ |
+| S-Bahn-Gleise | [OpenStreetMap](https://www.openstreetmap.org), Linienrelationen über die offizielle API | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Abgeleitete Gleisverläufe im Export stehen ebenfalls unter ODbL |
 | Kartenkacheln | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org) | Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/) |
 | TLMS (optional, standardmäßig aus) | [tlm.solutions](https://tlm.solutions), Community-Projekt | Lizenz nicht angegeben; nur privat nutzen, vor Weitergabe beim Projekt nachfragen |
 | Abgleich (nur Testskript) | VVO-WebAPI `webapi.vvo-online.de` | inoffiziell, keine Lizenzangabe; nur sparsam für den Abgleich genutzt, nicht in der App |
@@ -259,9 +280,13 @@ nicht automatisch auslesen. Die App nutzt die Daten nur für die Streckenführun
 und lädt höchstens wöchentlich. Ohne diese Daten fällt die App auf gerade Verbindungen zwischen
 den Halten zurück.
 
+Die S-Bahn-Gleise aus OpenStreetMap stehen unter der ODbL, die die Weitergabe mit Namensnennung
+ausdrücklich erlaubt. Der öffentliche Export enthält sie deshalb. Die Namensnennung steht in der
+Karte und unter „Ansicht“, abgeleitete Daten werden unter derselben Lizenz weitergegeben.
+
 Weil die Lizenz ungeklärt ist, **verteilt dieses Projekt die Daten der Stadt nicht weiter**: Der
-öffentliche Export auf GitHub Pages (`--public`) enthält nur Daten aus dem GTFS-Fahrplan, also
-Luftlinien zwischen den Halten und keine Steignummern. Die Handy-Version lädt das Liniennetz
+öffentliche Export auf GitHub Pages (`--public`) enthält für Straßenbahn und Bus nur Daten aus
+dem GTFS-Fahrplan, also Luftlinien zwischen den Halten und keine Steignummern. Die Handy-Version lädt das Liniennetz
 direkt bei der Stadt (die OGC API erlaubt das per CORS) und rechnet die Verläufe auf dem Gerät.
 Das entspricht der Nutzung durch den privaten Server. Sollte die Stadt eine offene Lizenz nennen,
 kann der Export die Verläufe auch gleich enthalten (Export ohne `--public`).

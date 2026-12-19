@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { Mode } from '@dl/shared';
 
 /** Persistente Einstellungen im localStorage (robust gegen gesperrten Speicher). */
@@ -33,13 +33,19 @@ export interface Filters {
 }
 
 export const DEFAULT_FILTERS: Filters = {
-  modes: { tram: true, bus: true },
+  modes: { tram: true, bus: true, sbahn: true },
   hidden: [],
   onlyFavorites: false,
 };
 
 export function useFilters() {
-  return usePersistent<Filters>('dl.filters.v1', DEFAULT_FILTERS);
+  const [f, setF] = usePersistent<Filters>('dl.filters.v1', DEFAULT_FILTERS);
+  // Gespeicherte Filter älterer Versionen kennen neue Verkehrsmittel (S-Bahn) noch nicht
+  const merged = useMemo(
+    () => ({ ...DEFAULT_FILTERS, ...f, modes: { ...DEFAULT_FILTERS.modes, ...f.modes } }),
+    [f],
+  );
+  return [merged, setF] as const;
 }
 
 export function useFavorites() {

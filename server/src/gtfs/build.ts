@@ -1,5 +1,7 @@
 /**
- * Baut aus dem deutschlandweiten GTFS-Archiv einen kleinen DVB-Auszug in SQLite.
+ * Baut aus den deutschlandweiten GTFS-Archiven (Nahverkehr + Regionalverkehr)
+ * einen kleinen Auszug in SQLite: DVB-Straßenbahn und -Stadtbus sowie die
+ * Dresdner S-Bahn.
  * stop_times.txt (~1,5 GB) wird zeilenweise gestreamt und sofort gefiltert.
  */
 import { rename, rm } from 'node:fs/promises';
@@ -8,7 +10,7 @@ import { parse } from 'csv-parse/sync';
 import type { Mode } from '@dl/shared';
 import { type XY, toLonLat, toXY } from '../geo/geo.js';
 import { Network } from '../geo/network.js';
-import { buildPatternShape, networkRouter } from '../geo/patternShape.js';
+import { buildPatternShape, multiNetworkRouter, networkRouter } from '../geo/patternShape.js';
 import { parseGtfsTime } from '../core/time.js';
 import { log } from '../util/log.js';
 import {
@@ -21,6 +23,7 @@ import {
   textColorFor,
 } from './dvb.js';
 import { type OgcLines, platformMatcher } from '../geo/cityNet.js';
+import { type OsmRail, sbahnRef } from '../geo/osmRail.js';
 import { ZipReader } from './zip.js';
 
 type Row = Record<string, string>;
@@ -65,103 +68,233 @@ interface StopTimeRow {
   dropoff: number;
 }
 
-export async function buildDatabase(
-  zipPath: string,
-  ogc: OgcLines | null,
-  outFile: string,
-  feedVersion: string | null,
-): Promise<BuildStats> {
-  const t0 = Date.now();
-  const zip = await ZipReader.open(zipPath);
-  try {
-    // --- Agency & Routen ---
+type Kind = 'dvb' | 'sbahn';
+
+interface FeedData {
+  routes: Map<string, { name: string; mode: Mode }>;
+  trips: Map<string, { route: string; service: string }>;
+  stopTimes: Map<string, StopTimeRow[]>;
+  allStops: Map<string, Row>;
+  calendar: Row[];
+  calendarDates: Row[];
+  kept: number;
+}
+
+/** Halt der S-Bahn-Fahrten, über den wir die Dresdner Linien erkennen */
+const SBAHN_ANCHOR = /^Dresden (Hbf|Hauptbahnhof)$/;
+
+/**
+ * Liest ein GTFS-Archiv und behält nur die gewünschten Linien:
+ * 'dvb' = Straßenbahn und Stadtbus der DVB, 'sbahn' = S1/S2/S3/S8 über Dresden Hbf.
+ * Kalender-IDs der S-Bahn bekommen ein Präfix, weil sie im Regionalverkehrs-
+ * Archiv etwas anderes bedeuten als im Nahverkehrs-Archiv. Haltestellen-IDs
+ * sind in beiden Archiven gleich, Fahrt-IDs überschneiden sich nicht.
+ */
+async function readFeed(zip: ZipReader, kind: Kind): Promise<FeedData> {
+  const servicePrefix = kind === 'sbahn' ? 'rv:' : '';
+  // --- Agency & Routen ---
+  const routeOf = new Map<string, string>(); // route_id im Archiv → unsere Linien-ID
+  const routes = new Map<string, { name: string; mode: Mode }>();
+  const rows = csv(await zip.text('routes.txt')) as unknown as RouteRow[];
+  if (kind === 'dvb') {
     const agencies = csv(await zip.text('agency.txt'));
     const vvoIds = new Set(
       agencies.filter((a) => a.agency_name?.trim() === VVO_AGENCY_NAME).map((a) => a.agency_id!),
     );
     if (!vvoIds.size) throw new Error(`Agency "${VVO_AGENCY_NAME}" nicht im Feed gefunden`);
-
-    const routes = new Map<string, { row: RouteRow; mode: Mode }>();
-    for (const r of csv(await zip.text('routes.txt')) as unknown as RouteRow[]) {
+    for (const r of rows) {
       const mode = dvbMode(r, vvoIds);
-      if (mode) routes.set(r.route_id, { row: r, mode });
+      if (!mode) continue;
+      routeOf.set(r.route_id, r.route_id);
+      routes.set(r.route_id, { name: r.route_short_name.trim(), mode });
     }
-    log.info(`DVB-Routen: ${routes.size}`);
-
-    // --- Fahrten ---
-    const trips = new Map<string, { route: string; service: string }>();
-    for (const t of csv(await zip.text('trips.txt'))) {
-      if (routes.has(t.route_id!))
-        trips.set(t.trip_id!, { route: t.route_id!, service: t.service_id! });
+  } else {
+    for (const r of rows) {
+      const line = sbahnRef(r.route_short_name);
+      const type = Number(r.route_type);
+      if (!line || !(type === 2 || (type >= 100 && type < 200))) continue;
+      // Dieselbe Linie kommt unter mehreren route_ids vor → eine Linie je Name
+      routeOf.set(r.route_id, `sbahn-${line}`);
+      routes.set(`sbahn-${line}`, { name: line, mode: 'sbahn' });
     }
-    log.info(`DVB-Fahrten: ${trips.size}`);
+  }
 
-    // --- Haltezeiten (Stream) ---
-    const stopTimes = new Map<string, StopTimeRow[]>();
-    let header: string[] | null = null;
-    let idx = { trip: 0, arr: 1, dep: 2, stop: 3, seq: 4, pickup: -1, dropoff: -1 };
-    let total = 0;
-    let kept = 0;
-    for await (const line of zip.lines('stop_times.txt')) {
-      if (!header) {
-        header = splitCsvLine(line);
-        const f = (n: string) => header!.indexOf(n);
-        idx = {
-          trip: f('trip_id'),
-          arr: f('arrival_time'),
-          dep: f('departure_time'),
-          stop: f('stop_id'),
-          seq: f('stop_sequence'),
-          pickup: f('pickup_type'),
-          dropoff: f('drop_off_type'),
-        };
-        continue;
+  // --- Fahrten ---
+  const trips = new Map<string, { route: string; service: string }>();
+  for (const t of csv(await zip.text('trips.txt'))) {
+    const route = routeOf.get(t.route_id!);
+    if (route) trips.set(t.trip_id!, { route, service: servicePrefix + t.service_id! });
+  }
+
+  // --- Haltezeiten (Stream) ---
+  const stopTimes = new Map<string, StopTimeRow[]>();
+  let header: string[] | null = null;
+  let idx = { trip: 0, arr: 1, dep: 2, stop: 3, seq: 4, pickup: -1, dropoff: -1 };
+  let total = 0;
+  let kept = 0;
+  for await (const line of zip.lines('stop_times.txt')) {
+    if (!header) {
+      header = splitCsvLine(line);
+      const f = (n: string) => header!.indexOf(n);
+      idx = {
+        trip: f('trip_id'),
+        arr: f('arrival_time'),
+        dep: f('departure_time'),
+        stop: f('stop_id'),
+        seq: f('stop_sequence'),
+        pickup: f('pickup_type'),
+        dropoff: f('drop_off_type'),
+      };
+      continue;
+    }
+    total++;
+    // Schnellfilter: trip_id steht vorn
+    const comma = line.indexOf(',');
+    const tripGuess = idx.trip === 0 ? line.slice(0, comma).replace(/"/g, '') : null;
+    if (tripGuess !== null && !trips.has(tripGuess)) continue;
+    const c = splitCsvLine(line);
+    const tripId = c[idx.trip]!;
+    if (!trips.has(tripId)) continue;
+    const arr = parseGtfsTime(c[idx.arr] ?? '');
+    const dep = parseGtfsTime(c[idx.dep] ?? '');
+    if (arr === null && dep === null) continue; // Zeitpunkte ohne Zeit (timepoint=0) überspringen
+    let list = stopTimes.get(tripId);
+    if (!list) stopTimes.set(tripId, (list = []));
+    list.push({
+      seq: Number(c[idx.seq]),
+      stop: c[idx.stop]!,
+      arr: (arr ?? dep)!,
+      dep: (dep ?? arr)!,
+      pickup: idx.pickup >= 0 ? Number(c[idx.pickup] || 0) : 0,
+      dropoff: idx.dropoff >= 0 ? Number(c[idx.dropoff] || 0) : 0,
+    });
+    kept++;
+  }
+
+  // --- Haltestellen ---
+  const allStops = new Map<string, Row>();
+  for (const s of csv(await zip.text('stops.txt'))) allStops.set(s.stop_id!, s);
+
+  if (kind === 'sbahn') {
+    // Nur Fahrten, die Dresden Hbf berühren (S1 usw. gibt es auch in anderen Städten)
+    const isAnchor = (id: string) => {
+      const s = allStops.get(id);
+      const parent = s?.parent_station ? allStops.get(s.parent_station) : undefined;
+      return (
+        SBAHN_ANCHOR.test(s?.stop_name?.trim() ?? '') ||
+        SBAHN_ANCHOR.test(parent?.stop_name?.trim() ?? '')
+      );
+    };
+    for (const [tripId, list] of stopTimes) {
+      if (!list.some((st) => isAnchor(st.stop))) {
+        kept -= list.length;
+        stopTimes.delete(tripId);
+        trips.delete(tripId);
       }
-      total++;
-      // Schnellfilter: trip_id steht vorn
-      const comma = line.indexOf(',');
-      const tripGuess = idx.trip === 0 ? line.slice(0, comma).replace(/"/g, '') : null;
-      if (tripGuess !== null && !trips.has(tripGuess)) continue;
-      const c = splitCsvLine(line);
-      const tripId = c[idx.trip]!;
-      if (!trips.has(tripId)) continue;
-      const arr = parseGtfsTime(c[idx.arr] ?? '');
-      const dep = parseGtfsTime(c[idx.dep] ?? '');
-      if (arr === null && dep === null) continue; // Zeitpunkte ohne Zeit (timepoint=0) überspringen
-      let list = stopTimes.get(tripId);
-      if (!list) stopTimes.set(tripId, (list = []));
-      list.push({
-        seq: Number(c[idx.seq]),
-        stop: c[idx.stop]!,
-        arr: (arr ?? dep)!,
-        dep: (dep ?? arr)!,
-        pickup: idx.pickup >= 0 ? Number(c[idx.pickup] || 0) : 0,
-        dropoff: idx.dropoff >= 0 ? Number(c[idx.dropoff] || 0) : 0,
-      });
-      kept++;
     }
-    log.info(`stop_times: ${kept} von ${total} Zeilen übernommen`);
+    for (const id of trips.keys()) if (!stopTimes.has(id)) trips.delete(id);
+  }
+  log.info(
+    `${kind === 'dvb' ? 'DVB' : 'S-Bahn'}: ${routes.size} Linien, ${stopTimes.size} Fahrten, ${kept} von ${total} Haltezeiten`,
+  );
 
-    // --- Haltestellen ---
+  // --- Kalender ---
+  const services = new Set([...trips.values()].map((t) => t.service));
+  const prefixed = (r: Row): Row => ({ ...r, service_id: servicePrefix + r.service_id! });
+  const calendar = (zip.has('calendar.txt') ? csv(await zip.text('calendar.txt')) : [])
+    .map(prefixed)
+    .filter((c) => services.has(c.service_id!));
+  const calendarDates = (
+    zip.has('calendar_dates.txt') ? csv(await zip.text('calendar_dates.txt')) : []
+  )
+    .map(prefixed)
+    .filter((c) => services.has(c.service_id!));
+  return { routes, trips, stopTimes, allStops, calendar, calendarDates, kept };
+}
+
+export interface BuildSources {
+  /** Nahverkehrs-Archiv (Straßenbahn, Bus) */
+  nvZip: string;
+  /** Regionalverkehrs-Archiv (S-Bahn); null = ohne S-Bahn */
+  rvZip: string | null;
+}
+
+export async function buildDatabase(
+  src: BuildSources,
+  ogc: OgcLines | null,
+  osm: OsmRail | null,
+  outFile: string,
+  feedVersion: string | null,
+): Promise<BuildStats> {
+  const t0 = Date.now();
+  const feeds: { kind: Kind; data: FeedData }[] = [];
+  for (const [kind, file] of [
+    ['dvb', src.nvZip],
+    ['sbahn', src.rvZip],
+  ] as const) {
+    if (!file) continue;
+    const zip = await ZipReader.open(file);
+    try {
+      feeds.push({ kind, data: await readFeed(zip, kind) });
+    } finally {
+      zip.close();
+    }
+  }
+  {
+    // --- Zusammenführen ---
+    const routes = new Map<string, { name: string; mode: Mode }>();
+    const trips = new Map<string, { route: string; service: string }>();
+    const stopTimes = new Map<string, StopTimeRow[]>();
+    const allStops = new Map<string, Row>();
+    const calendar: Row[] = [];
+    const calendarDates: Row[] = [];
+    let kept = 0;
+    /** Halte der DVB-Linien (dort ohne „Dresden“-Präfix anzeigen) */
+    const dvbStops = new Set<string>();
+    for (const { kind, data } of feeds) {
+      for (const [k, v] of data.routes) routes.set(k, v);
+      for (const [k, v] of data.trips) trips.set(k, v);
+      for (const [k, v] of data.stopTimes) stopTimes.set(k, v);
+      for (const [k, v] of data.allStops) if (!allStops.has(k)) allStops.set(k, v);
+      calendar.push(...data.calendar);
+      calendarDates.push(...data.calendarDates);
+      kept += data.kept;
+      if (kind === 'dvb')
+        for (const list of data.stopTimes.values())
+          for (const st of list) {
+            dvbStops.add(st.stop);
+            const p = data.allStops.get(st.stop)?.parent_station;
+            if (p) dvbStops.add(p);
+          }
+    }
+    const stopName = (id: string) => {
+      const raw = allStops.get(id)?.stop_name?.trim() ?? '';
+      return dvbStops.has(id) ? displayStopName(raw) : raw;
+    };
+
     const usedStops = new Set<string>();
     for (const list of stopTimes.values()) for (const s of list) usedStops.add(s.stop);
-    const allStops = new Map<string, Row>();
-    for (const s of csv(await zip.text('stops.txt'))) allStops.set(s.stop_id!, s);
     const keepStops = new Set(usedStops);
     for (const id of usedStops) {
       const p = allStops.get(id)?.parent_station;
       if (p) keepStops.add(p);
     }
-
-    // --- Kalender ---
-    const calendar = zip.has('calendar.txt') ? csv(await zip.text('calendar.txt')) : [];
-    const calendarDates = zip.has('calendar_dates.txt')
-      ? csv(await zip.text('calendar_dates.txt'))
-      : [];
     const services = new Set([...trips.values()].map((t) => t.service));
 
     // --- Netz & Fahrtvarianten ---
-    const nets: Record<Mode, Network | null> = { tram: null, bus: null };
+    const nets: Record<Mode, Network | null> = { tram: null, bus: null, sbahn: null };
+    // S-Bahn: je OSM-Relation (Linie + Richtung) ein eigenes Gleisnetz
+    const railNets = new Map<string, Network[]>();
+    if (osm?.lines.length) {
+      for (const f of osm.lines) {
+        const l = railNets.get(f.line) ?? [];
+        l.push(new Network([f], { snap: 1, joinDangling: 30 }));
+        railNets.set(f.line, l);
+      }
+      log.info(`Gleisnetz S-Bahn (OSM): ${osm.lines.length} Linienverläufe`);
+    } else if (src.rvZip) {
+      log.warn('Keine OSM-Gleise verfügbar – S-Bahn als Luftlinie');
+    }
     if (ogc) {
       nets.tram = new Network(ogc.tram);
       nets.bus = new Network([...ogc.bus, ...ogc.tram]);
@@ -213,10 +346,10 @@ export async function buildDatabase(
     meta.run('valid_from', minDate);
     meta.run('valid_until', maxDate);
     meta.run('ogc_fetched_at', String(ogc?.fetchedAt ?? ''));
+    meta.run('osm_fetched_at', String(osm?.fetchedAt ?? ''));
 
     const insRoute = db.prepare('INSERT INTO routes VALUES (?, ?, ?, ?, ?, ?)');
-    for (const [id, { row, mode }] of routes) {
-      const name = row.route_short_name.trim();
+    for (const [id, { name, mode }] of routes) {
       const color = lineColor(name, mode);
       insRoute.run(id, name, mode, color, textColorFor(color), lineSort(name, mode));
     }
@@ -227,10 +360,10 @@ export async function buildDatabase(
     for (const id of keepStops) {
       const s = allStops.get(id);
       if (!s) continue;
-      const name = displayStopName(s.stop_name ?? '');
+      const name = stopName(id);
       const lat = Number(s.stop_lat);
       const lon = Number(s.stop_lon);
-      const platform = s.parent_station ? matchPlatform(name, lon, lat) : null;
+      const platform = s.parent_station && dvbStops.has(id) ? matchPlatform(name, lon, lat) : null;
       if (platform) matched++;
       insStop.run(id, name, lat, lon, s.parent_station || null, platform);
     }
@@ -255,7 +388,10 @@ export async function buildDatabase(
     const cache = new Map<string, XY[] | null>();
     for (const p of patternRows) {
       const r = routes.get(p.route)!;
-      const router = networkRouter(nets[r.mode], r.row.route_short_name.trim(), cache);
+      const router =
+        r.mode === 'sbahn'
+          ? multiNetworkRouter(railNets.get(r.name) ?? [], r.name, cache, 150)
+          : networkRouter(nets[r.mode], r.name, cache);
       const shape = buildPatternShape(p.stops.map(stopXY), router);
       quality[shape.quality] = (quality[shape.quality] ?? 0) + 1;
       const coords = shape.points.map((xy) => {
@@ -278,7 +414,7 @@ export async function buildDatabase(
     for (const [tripId, list] of stopTimes) {
       const t = trips.get(tripId)!;
       const last = list[list.length - 1]!;
-      const headsign = displayStopName(allStops.get(last.stop)?.stop_name ?? '');
+      const headsign = stopName(last.stop);
       insTrip.run(tripId, t.route, t.service, tripPattern.get(tripId)!, headsign);
       for (const s of list) insSt.run(tripId, s.seq, s.stop, s.arr, s.dep, s.pickup, s.dropoff);
     }
@@ -297,20 +433,19 @@ export async function buildDatabase(
     };
     log.info('Import fertig', stats);
     return stats;
-  } finally {
-    zip.close();
   }
 }
 
 /** Baut in eine temporäre Datei und tauscht dann atomar aus. */
 export async function buildDatabaseAtomic(
-  zipPath: string,
+  src: BuildSources,
   ogc: OgcLines | null,
+  osm: OsmRail | null,
   dbFile: string,
   feedVersion: string | null,
 ): Promise<BuildStats> {
   const tmp = `${dbFile}.tmp`;
-  const stats = await buildDatabase(zipPath, ogc, tmp, feedVersion);
+  const stats = await buildDatabase(src, ogc, osm, tmp, feedVersion);
   await rename(tmp, dbFile);
   return stats;
 }

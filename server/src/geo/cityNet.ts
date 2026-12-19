@@ -20,7 +20,7 @@ export interface FeatureCollection {
   features?: GeoJsonFeature[];
 }
 
-export const LAYERS: { mode: Mode; id: string; lineProp: string }[] = [
+export const LAYERS: { mode: Exclude<Mode, 'sbahn'>; id: string; lineProp: string }[] = [
   { mode: 'tram', id: 'L457', lineProp: 'slinie' },
   { mode: 'bus', id: 'L1076', lineProp: 'buslinie' },
 ];

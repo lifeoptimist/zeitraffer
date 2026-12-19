@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LineInfo, VehicleDetail } from '@dl/shared';
 import { api } from '../api';
-import { clock, countdown } from '../format';
+import { clock, countdown, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
 import { liveStore } from '../live/store';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton, SourceLabel, sourceText } from './common';
@@ -47,7 +47,7 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
   const upcoming = detail?.stops.filter((s) => !s.passed) ?? [];
   const ended = !live && detail && upcoming.length === 0;
 
-  const modeName = line?.mode === 'bus' ? 'Bus' : 'Straßenbahn';
+  const modeLabel = modeName(line?.mode);
 
   return (
     <div className="vehicle-sheet">
@@ -56,12 +56,12 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
         <div className="sheet-title">
           <h2>
             <span className="visually-hidden">
-              {modeName} {line?.name} nach{' '}
+              {modeLabel} {line?.name} nach{' '}
             </span>
             {headsign || '…'}
           </h2>
           <p className="sheet-meta">
-            <span>{modeName}</span>
+            <span>{modeLabel}</span>
             <Delay delay={delay} unknown="nach Fahrplan" />
             <SourceLabel source={source} />
           </p>

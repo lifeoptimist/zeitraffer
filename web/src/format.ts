@@ -1,3 +1,4 @@
+import type { Mode } from '@dl/shared';
 /** Formatierung für Zeiten und Verspätungen (immer in Dresdner Ortszeit). */
 
 const timeFmt = new Intl.DateTimeFormat('de-DE', {
@@ -5,6 +6,12 @@ const timeFmt = new Intl.DateTimeFormat('de-DE', {
   minute: '2-digit',
   timeZone: 'Europe/Berlin',
 });
+
+const MODE_NAMES: Record<Mode, string> = { tram: 'Straßenbahn', bus: 'Bus', sbahn: 'S-Bahn' };
+
+export function modeName(mode: Mode | undefined): string {
+  return mode ? MODE_NAMES[mode] : 'Linie';
+}
 
 export function clock(ms: number): string {
   return timeFmt.format(new Date(ms));

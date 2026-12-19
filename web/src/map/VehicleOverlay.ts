@@ -5,7 +5,7 @@
  */
 import type { Map as MlMap } from 'maplibre-gl';
 import type { LineInfo } from '@dl/shared';
-import { delayLong, delayShort, delayTone } from '../format';
+import { delayLong, delayShort, delayTone, modeName } from '../format';
 import { type AnimatedVehicle, type LiveStore } from '../live/store';
 
 export interface OverlayOptions {
@@ -133,13 +133,14 @@ export class VehicleOverlay {
       m.root.style.setProperty('--t', line?.textColor ?? '#FFFFFF');
       m.label.textContent = line?.name ?? '?';
       m.root.classList.toggle('bus', line?.mode === 'bus');
+      m.root.classList.toggle('sbahn', line?.mode === 'sbahn');
       m.root.classList.toggle('src-schedule', d.source === 'schedule');
       m.root.classList.toggle('src-tlms', d.source === 'tlms');
       m.root.classList.toggle('geo-approx', d.geometry !== 'exact');
       m.root.classList.toggle('waiting', d.state === 'waiting');
       m.root.classList.toggle('selected', id === this.selected);
       m.root.dataset.tone = delayTone(d.delay);
-      const mode = line?.mode === 'bus' ? 'Bus' : 'Straßenbahn';
+      const mode = modeName(line?.mode);
       m.root.setAttribute(
         'aria-label',
         `${mode} ${line?.name ?? ''} nach ${d.headsign}, ${d.delay === null ? 'nach Fahrplan' : delayLong(d.delay)}, nächster Halt ${d.nextStop}. ${SOURCE_TEXT[d.source]}`,

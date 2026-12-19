@@ -1,5 +1,5 @@
 import type { LineInfo, PositionSource } from '@dl/shared';
-import { type DelayTone, delayLong, delayShort, delayTone } from '../format';
+import { type DelayTone, delayLong, delayShort, delayTone, modeName } from '../format';
 
 export function LineBadge({
   line,
@@ -13,7 +13,7 @@ export function LineBadge({
     <span
       className={`line-badge ${size} ${line.mode}`}
       style={{ background: line.color, color: line.textColor }}
-      aria-label={`${line.mode === 'tram' ? 'Straßenbahn' : 'Bus'} ${line.name}`}
+      aria-label={`${modeName(line.mode)} ${line.name}`}
     >
       {line.name}
     </span>

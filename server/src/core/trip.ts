@@ -17,7 +17,7 @@ export interface EffectiveTimes {
 }
 
 /** Standard-Haltezeit in Sekunden, wenn der Fahrplan keine angibt */
-export const DEFAULT_DWELL = { tram: 20, bus: 15 } as const;
+export const DEFAULT_DWELL = { tram: 20, bus: 15, sbahn: 40 } as const;
 
 /**
  * Glättet minutengenaue Fahrplanzeiten: Folgen von Halten mit derselben Minute

@@ -33,9 +33,10 @@ interface Props {
 }
 
 const DRESDEN: [number, number] = [13.7373, 51.0504];
+/** Ganzes S-Bahn-Netz: Freiberg, Meißen, Kamenz, Schöna */
 const BOUNDS: [[number, number], [number, number]] = [
-  [13.45, 50.9],
-  [14.05, 51.2],
+  [13.15, 50.75],
+  [14.45, 51.4],
 ];
 
 function addOverlayLayers(map: MlMap, dark: boolean) {
@@ -183,11 +184,14 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
           'Fahrplan: <a href="https://gtfs.de" target="_blank" rel="noopener">DELFI e.V. / gtfs.de</a>',
           'Echtzeit: <a href="https://gtfs.de/de/realtime/" target="_blank" rel="noopener">gtfs.de</a> (CC BY-SA 4.0)',
           'Liniennetz: <a href="https://kommisdd.dresden.de/net4/public/ogcapi/" target="_blank" rel="noopener">Landeshauptstadt Dresden</a>',
+          'S-Bahn-Gleise: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a> (ODbL)',
         ],
       }),
       'bottom-right',
     );
-    map.getCanvas().setAttribute('aria-label', 'Karte von Dresden mit Straßenbahn- und Buslinien');
+    map
+      .getCanvas()
+      .setAttribute('aria-label', 'Karte von Dresden mit Straßenbahn-, Bus- und S-Bahn-Linien');
     mapRef.current = map;
 
     // Quellenangabe auf kleinen Bildschirmen eingeklappt starten (bleibt per Knopf erreichbar)

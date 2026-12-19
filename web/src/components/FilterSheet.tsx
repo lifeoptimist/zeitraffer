@@ -29,6 +29,7 @@ const RT_INTERVALS: { sec: number; label: string }[] = [
 const MODES: { id: Mode; label: string }[] = [
   { id: 'tram', label: 'Straßenbahn' },
   { id: 'bus', label: 'Bus' },
+  { id: 'sbahn', label: 'S-Bahn' },
 ];
 
 export function FilterSheet({
@@ -206,6 +207,12 @@ export function FilterSheet({
           </div>
           <div>
             <dt>
+              <span className="legend-veh sbahn">S1</span>
+            </dt>
+            <dd>S-Bahn</dd>
+          </div>
+          <div>
+            <dt>
               <span className="legend-veh schedule">3</span>
             </dt>
             <dd>Schraffiert: keine Echtzeit, Position nach Fahrplan</dd>
@@ -249,8 +256,9 @@ export function FilterSheet({
         ) : null}
         <p className="about">
           Privates Projekt, nicht von DVB oder VVO. Angaben ohne Gewähr. Fahrplan: DELFI e.V. /
-          gtfs.de · Echtzeit: gtfs.de (CC BY-SA 4.0) · Liniennetz: Landeshauptstadt Dresden · Karte:
-          OpenFreeMap, © OpenStreetMap-Mitwirkende
+          gtfs.de · Echtzeit: gtfs.de (CC BY-SA 4.0) · Liniennetz: Landeshauptstadt Dresden ·
+          S-Bahn-Gleise: © OpenStreetMap-Mitwirkende (ODbL) · Karte: OpenFreeMap, ©
+          OpenStreetMap-Mitwirkende
         </p>
       </section>
     </div>

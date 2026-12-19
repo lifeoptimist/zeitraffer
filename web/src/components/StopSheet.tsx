@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LineInfo, StopDepartures, StopInfo } from '@dl/shared';
 import { api } from '../api';
-import { clock, delayLong } from '../format';
+import { clock, delayLong, modeName } from '../format';
 import { useNow } from '../hooks/prefs';
 import { Delay, EmptyState, Icon, LineBadge, Skeleton } from './common';
 
@@ -38,7 +38,10 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
 
   const stale = data && now - data.generatedAt > 90_000;
 
-  const modes = stop.modes.map((m) => (m === 'tram' ? 'Straßenbahn' : 'Bus')).join(' und ');
+  const modes = stop.modes
+    .map((m) => modeName(m))
+    .join(', ')
+    .replace(/, ([^,]*)$/, ' und $1');
 
   return (
     <div className="stop-sheet">
@@ -84,7 +87,7 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
               const fav = favorites.includes(d.lineId);
               const mins = Math.round((t - now) / 60_000);
               const changed = d.predicted !== null && Math.abs(d.predicted - d.scheduled) >= 60_000;
-              const label = `${line?.mode === 'bus' ? 'Bus' : 'Straßenbahn'} ${line?.name ?? ''} nach ${d.headsign}, ${
+              const label = `${modeName(line?.mode)} ${line?.name ?? ''} nach ${d.headsign}, ${
                 d.canceled
                   ? 'fällt aus'
                   : `${clock(t)} Uhr, ${d.realtime ? delayLong(d.delay) : 'ohne Echtzeit'}`

@@ -12,6 +12,7 @@ export const ATTRIBUTION = [
   'Fahrplan: DELFI e.V. via gtfs.de',
   'Echtzeit: gtfs.de (CC BY-SA 4.0), VVO (DL-DE->BY-2.0)',
   'Liniennetz & Haltestellen: Landeshauptstadt Dresden',
+  'Gleise S-Bahn: © OpenStreetMap-Mitwirkende (ODbL)',
 ];
 
 export function buildMeta(m: Model): Meta {

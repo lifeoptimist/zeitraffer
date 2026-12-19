@@ -11,16 +11,20 @@ import { type Validators, downloadFile, errMsg } from '../util/http.js';
 import { log } from '../util/log.js';
 import { buildDatabaseAtomic } from './build.js';
 import { loadOgcLines } from './ogc.js';
+import { loadOsmRail } from './osm.js';
 
 export const paths = {
   zip: () => path.join(config.dataDir, 'gtfs.zip'),
+  rvZip: () => path.join(config.dataDir, 'gtfs-rv.zip'),
   db: () => path.join(config.dataDir, 'dvb.sqlite'),
   meta: () => path.join(config.dataDir, 'gtfs-meta.json'),
 };
 
 interface DownloadMeta extends Validators {
   checkedAt?: number;
-  builtFrom?: string | null; // ETag des Archivs, aus dem die DB gebaut wurde
+  builtFrom?: string | null; // Kennung der Archive, aus denen die DB gebaut wurde
+  /** Validatoren des Regionalverkehrs-Archivs (S-Bahn) */
+  rv?: Validators;
 }
 
 async function readMeta(): Promise<DownloadMeta> {
@@ -66,19 +70,36 @@ async function doUpdate({ force = false }: { force?: boolean }): Promise<UpdateR
     if (!haveZip) return { rebuilt: false, message: `Fahrplan nicht verfügbar: ${errMsg(err)}` };
   }
 
-  const needsBuild =
-    force || changed || !haveDb || meta.builtFrom !== (meta.etag ?? meta.lastModified);
+  // Regionalverkehr (S-Bahn): klein, optional – ohne ihn fehlt nur die S-Bahn
+  let rvZip: string | null = null;
+  if (config.gtfsRvUrl) {
+    const haveRv = existsSync(paths.rvZip());
+    try {
+      const res = await downloadFile(config.gtfsRvUrl, paths.rvZip(), haveRv ? meta.rv : undefined);
+      if (!res.notModified) log.info('Neues Regionalverkehrs-Archiv (S-Bahn) geladen');
+      meta.rv = res.validators;
+      rvZip = paths.rvZip();
+    } catch (err) {
+      log.warn(`S-Bahn-Fahrplan nicht geladen: ${errMsg(err)}`);
+      if (haveRv) rvZip = paths.rvZip();
+    }
+  }
+
+  const key = (v: Validators | undefined) => v?.etag ?? v?.lastModified ?? '';
+  const source = `${key(meta)}|${rvZip ? key(meta.rv) : '-'}`;
+  const needsBuild = force || changed || !haveDb || meta.builtFrom !== source;
   if (!needsBuild) {
     await writeFile(paths.meta(), JSON.stringify(meta));
     return { rebuilt: false, message: 'Fahrplan aktuell' };
   }
 
   const ogc = await loadOgcLines();
+  const osm = rvZip ? await loadOsmRail() : null;
   const version = meta.lastModified
     ? `Stand ${new Date(meta.lastModified).toISOString().slice(0, 10)}`
     : null;
-  await buildDatabaseAtomic(paths.zip(), ogc, paths.db(), version);
-  meta.builtFrom = meta.etag ?? meta.lastModified ?? null;
+  await buildDatabaseAtomic({ nvZip: paths.zip(), rvZip }, ogc, osm, paths.db(), version);
+  meta.builtFrom = source;
   await writeFile(paths.meta(), JSON.stringify(meta));
   return { rebuilt: true, message: 'Fahrplan neu aufgebaut' };
 }

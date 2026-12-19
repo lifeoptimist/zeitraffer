@@ -22,6 +22,9 @@ export const config = {
   timezone: 'Europe/Berlin',
 
   gtfsUrl: env.GTFS_URL ?? 'https://download.gtfs.de/germany/nv_free/latest.zip',
+  /** Regionalverkehr (enthält die S-Bahn); leer = ohne S-Bahn */
+  gtfsRvUrl: env.GTFS_RV_URL ?? 'https://download.gtfs.de/germany/rv_free/latest.zip',
+  osmApi: env.OSM_API ?? 'https://api.openstreetmap.org/api/0.6',
   gtfsRtUrl: env.GTFS_RT_URL ?? 'https://realtime.gtfs.de/realtime-free.pb',
   ogcBase: env.OGC_BASE ?? 'https://kommisdd.dresden.de/net4/public/ogcapi',
   tlmsUrl: env.TLMS_URL ?? 'wss://socket.tlm.solutions',
