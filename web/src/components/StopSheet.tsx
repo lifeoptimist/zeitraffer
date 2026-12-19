@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { LineInfo, StopDepartures, StopInfo } from '@dl/shared';
 import { api } from '../api';
-import { clock, countdown, delayLong } from '../format';
+import { clock, delayLong } from '../format';
 import { useNow } from '../hooks/prefs';
-import { DelayPill, EmptyState, LineBadge, Skeleton } from './common';
+import { Delay, EmptyState, Icon, LineBadge, Skeleton } from './common';
 
 interface Props {
   stop: StopInfo;
@@ -38,6 +38,8 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
 
   const stale = data && now - data.generatedAt > 90_000;
 
+  const modes = stop.modes.map((m) => (m === 'tram' ? 'Straßenbahn' : 'Bus')).join(' und ');
+
   return (
     <div className="stop-sheet">
       <header className="sheet-header">
@@ -46,16 +48,20 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
         </span>
         <div className="sheet-title">
           <h2>{stop.name}</h2>
-          <div className="line-row" aria-label="Linien an dieser Haltestelle">
-            {stop.lines.map((l) => (
-              <LineBadge key={l} line={lines.get(l)} size="sm" />
-            ))}
-          </div>
+          <p className="sheet-meta">
+            <span>Haltestelle</span>
+            <span>{modes}</span>
+          </p>
         </div>
       </header>
+      <div className="line-row" aria-label="Linien an dieser Haltestelle">
+        {stop.lines.map((l) => (
+          <LineBadge key={l} line={lines.get(l)} size="sm" />
+        ))}
+      </div>
 
       {stale ? (
-        <p className="note warn">Abfahrten sind veraltet – Aktualisierung fehlgeschlagen.</p>
+        <p className="note warn">Abfahrten sind veraltet, die Aktualisierung ist fehlgeschlagen.</p>
       ) : null}
 
       {error && !data ? (
@@ -70,12 +76,14 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
         />
       ) : (
         <>
-          <h3 className="section-title">Nächste Abfahrten</h3>
+          <h3 className="section-title">Abfahrten</h3>
           <ul className="dep-list">
             {data.departures.map((d) => {
               const t = d.predicted ?? d.scheduled;
               const line = lines.get(d.lineId);
               const fav = favorites.includes(d.lineId);
+              const mins = Math.round((t - now) / 60_000);
+              const changed = d.predicted !== null && Math.abs(d.predicted - d.scheduled) >= 60_000;
               const label = `${line?.mode === 'bus' ? 'Bus' : 'Straßenbahn'} ${line?.name ?? ''} nach ${d.headsign}, ${
                 d.canceled
                   ? 'fällt aus'
@@ -85,7 +93,7 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
                 <li key={d.vehicleId}>
                   <button
                     type="button"
-                    className={`dep-row ${d.canceled ? 'canceled' : ''} ${fav ? 'fav' : ''}`}
+                    className={`dep-row ${d.canceled ? 'canceled' : ''}`}
                     onClick={() => onSelectVehicle(d.vehicleId)}
                     aria-label={label}
                     disabled={d.canceled}
@@ -94,26 +102,35 @@ export function StopSheet({ stop, lines, favorites, onSelectVehicle }: Props) {
                     <span className="dep-main">
                       <span className="dep-dest">{d.headsign}</span>
                       <span className="dep-meta">
-                        {d.platform ? <span>Steig {d.platform}</span> : null}
                         {d.canceled ? (
                           <span className="tag danger">fällt aus</span>
-                        ) : d.realtime ? (
-                          <DelayPill delay={d.delay} compact />
                         ) : (
-                          <span className="muted">ohne Echtzeit</span>
+                          <Delay delay={d.realtime ? d.delay : null} />
                         )}
+                        {d.platform ? <span>Steig {d.platform}</span> : null}
+                        {fav ? (
+                          <span className="fav-mark" title="Favorit">
+                            <Icon name="star-fill" size={13} />
+                          </span>
+                        ) : null}
                       </span>
                     </span>
-                    <span className="dep-time">
-                      <span className="time-rel big">{d.canceled ? '—' : countdown(t, now)}</span>
-                      <span className="time-main">
-                        {d.predicted !== null && Math.abs(d.predicted - d.scheduled) >= 60_000 ? (
+                    <span className="dep-time" aria-hidden="true">
+                      <span className={`dep-when ${mins <= 0 ? 'now' : ''}`}>
+                        {mins <= 0 ? (
+                          'jetzt'
+                        ) : mins < 60 ? (
                           <>
-                            <s className="time-old">{clock(d.scheduled)}</s> {clock(t)}
+                            {mins}
+                            <small>min</small>
                           </>
                         ) : (
                           clock(t)
                         )}
+                      </span>
+                      <span className="dep-clock">
+                        {changed ? <s>{clock(d.scheduled)}</s> : null}
+                        <span>{clock(t)}</span>
                       </span>
                     </span>
                   </button>

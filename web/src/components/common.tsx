@@ -20,15 +20,22 @@ export function LineBadge({
   );
 }
 
-export function DelayPill({ delay, compact }: { delay: number | null; compact?: boolean }) {
+/** Verspätung als farbiger Text: „pünktlich“, „+3 min“, „−1 min“ */
+export function Delay({
+  delay,
+  unknown = 'ohne Echtzeit',
+}: {
+  delay: number | null;
+  unknown?: string;
+}) {
   const tone: DelayTone = delayTone(delay);
+  const short = delayShort(delay);
   return (
-    <span
-      className={`delay-pill tone-${tone}`}
-      aria-label={delayLong(delay)}
-      title={delayLong(delay)}
-    >
-      {delay === null ? (compact ? 'Plan' : 'nach Fahrplan') : delayShort(delay)}
+    <span className={`delay tone-${tone}`} title={delayLong(delay)}>
+      <span aria-hidden="true">
+        {delay === null ? unknown : short === 'pünktlich' ? short : `${short} min`}
+      </span>
+      <span className="visually-hidden">{delayLong(delay)}</span>
     </span>
   );
 }
@@ -36,22 +43,22 @@ export function DelayPill({ delay, compact }: { delay: number | null; compact?: 
 const SOURCE = {
   realtime: {
     label: 'Echtzeit',
-    text: 'Position geschätzt aus Fahrplan und aktueller Verspätung (GTFS-RT).',
+    text: 'Position berechnet aus Fahrplan und gemeldeter Verspätung.',
   },
   schedule: {
     label: 'Fahrplan',
-    text: 'Keine Echtzeit für diese Fahrt – Position nur nach Fahrplan.',
+    text: 'Für diese Fahrt liegen keine Echtzeitdaten vor. Die Position folgt dem Fahrplan.',
   },
   tlms: {
     label: 'TLMS',
-    text: 'Position aus mitgeschnittenen Funktelegrammen (TLMS, Community-Projekt).',
+    text: 'Position aus empfangenen Funktelegrammen (TLMS, Community-Projekt).',
   },
 } as const;
 
-export function SourceChip({ source, withText }: { source: PositionSource; withText?: boolean }) {
+export function SourceLabel({ source, withText }: { source: PositionSource; withText?: boolean }) {
   const s = SOURCE[source];
   return (
-    <span className={`source-chip src-${source}`} title={s.text}>
+    <span className={`source src-${source}`} title={s.text}>
       <span className="source-dot" aria-hidden="true" />
       <span>{s.label}</span>
       {withText ? <span className="visually-hidden">: {s.text}</span> : null}
@@ -132,13 +139,14 @@ export function Icon({
   name,
   size = 22,
 }: {
-  name: 'search' | 'filter' | 'locate' | 'star' | 'star-fill' | 'follow' | 'back' | 'info';
+  name:
+    'search' | 'filter' | 'locate' | 'star' | 'star-fill' | 'follow' | 'back' | 'info' | 'close';
   size?: number;
 }) {
   const p = {
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: 2,
+    strokeWidth: 1.8,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
   };
@@ -150,13 +158,15 @@ export function Icon({
           <path d="M20 20l-4-4" />
         </g>
       )}
-      {name === 'filter' && <path {...p} d="M4 6h16M7 12h10M10 18h4" />}
-      {name === 'locate' && (
+      {name === 'filter' && (
         <g {...p}>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+          <circle cx="15" cy="7" r="2" />
+          <circle cx="9" cy="17" r="2" />
         </g>
       )}
+      {name === 'close' && <path {...p} d="M6.5 6.5l11 11M17.5 6.5l-11 11" />}
+      {name === 'locate' && <path {...p} d="M20 4L4 11l7 2 2 7z" />}
       {name === 'star' && (
         <path {...p} d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" />
       )}
@@ -169,7 +179,9 @@ export function Icon({
       )}
       {name === 'follow' && (
         <g {...p}>
-          <path d="M12 2l7 18-7-4-7 4z" />
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
         </g>
       )}
       {name === 'back' && <path {...p} d="M15 5l-7 7 7 7" />}

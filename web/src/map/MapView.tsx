@@ -61,8 +61,8 @@ function addOverlayLayers(map: MlMap, dark: boolean) {
       },
       paint: {
         'line-color': casing,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 13, 4.5, 16, 8],
-        'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.15, 0.9],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3.6, 16, 7],
+        'line-opacity': ['case', ['boolean', ['feature-state', 'dim'], false], 0.1, 0.8],
       },
     });
   }
@@ -78,14 +78,14 @@ function addOverlayLayers(map: MlMap, dark: boolean) {
       },
       paint: {
         'line-color': ['get', 'color'],
-        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 2.5, 16, 5],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 13, 1.8, 16, 4],
         'line-opacity': [
           'case',
           ['boolean', ['feature-state', 'dim'], false],
           0.12,
           ['==', ['get', 'mode'], 'bus'],
-          0.75,
-          0.95,
+          0.5,
+          0.7,
         ],
       },
     });
@@ -148,6 +148,8 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const overlayRef = useRef<VehicleOverlay | null>(null);
+  /** Zuletzt angeforderte Kamerafahrt – wird mit neuem Padding wiederholt, statt abzubrechen */
+  const lastFly = useRef<{ center: [number, number]; zoom: number; at: number } | null>(null);
   const userMarker = useRef<maplibregl.Marker | null>(null);
   const [styleTick, setStyleTick] = useState(0);
   const propsRef = useRef(props);
@@ -312,8 +314,15 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
     const map = mapRef.current;
     if (!map) return;
     const padding = { top: 72, bottom: props.inset.bottom, left: props.inset.left, right: 0 };
-    if (propsRef.current.reducedMotion) map.setPadding(padding);
-    else map.easeTo({ padding, duration: 300 });
+    const fly = lastFly.current && Date.now() - lastFly.current.at < 600 ? lastFly.current : null;
+    if (propsRef.current.reducedMotion) {
+      map.setPadding(padding);
+      if (fly) map.jumpTo({ center: fly.center, zoom: fly.zoom });
+    } else if (fly) {
+      map.flyTo({ center: fly.center, zoom: fly.zoom, padding, duration: 900, essential: false });
+    } else {
+      map.easeTo({ padding, duration: 300 });
+    }
   }, [props.inset.bottom, props.inset.left]);
 
   // Standortpunkt
@@ -345,6 +354,7 @@ export const MapView = forwardRef<MapHandle, Props>(function MapView(props, ref)
         const map = mapRef.current;
         if (!map) return;
         const z = Math.max(map.getZoom(), zoom ?? 15);
+        lastFly.current = { center: [lon, lat], zoom: z, at: Date.now() };
         if (propsRef.current.reducedMotion) map.jumpTo({ center: [lon, lat], zoom: z });
         else map.flyTo({ center: [lon, lat], zoom: z, duration: 900, essential: false });
       },

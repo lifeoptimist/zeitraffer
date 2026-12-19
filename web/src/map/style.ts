@@ -29,7 +29,7 @@ interface Palette {
 }
 
 const LIGHT: Palette = {
-  bg: '#F4F4F1',
+  bg: '#F3F3F0',
   land: '#EEEEEA',
   park: '#E3EADB',
   water: '#CFDCE6',
@@ -41,13 +41,13 @@ const LIGHT: Palette = {
   roadCase: '#DEDDD7',
   rail: '#CFCEC8',
   label: '#5C6168',
-  labelHalo: '#F4F4F1',
+  labelHalo: '#F3F3F0',
   labelMinor: '#8A8F96',
   waterLabel: '#6E8597',
 };
 
 const DARK: Palette = {
-  bg: '#14171C',
+  bg: '#121417',
   land: '#171B21',
   park: '#18231E',
   water: '#0E1A24',
@@ -56,10 +56,10 @@ const DARK: Palette = {
   buildingLine: '#232931',
   roadMinor: '#232931',
   roadMajor: '#2B323B',
-  roadCase: '#14171C',
+  roadCase: '#121417',
   rail: '#2A3038',
   label: '#9AA1AA',
-  labelHalo: '#14171C',
+  labelHalo: '#121417',
   labelMinor: '#6B737D',
   waterLabel: '#55708A',
 };
@@ -225,10 +225,11 @@ export function buildStyle(dark: boolean): StyleSpecification {
         type: 'symbol',
         source: 'omt',
         'source-layer': 'place',
+        // „Dresden“ selbst nur in der Übersicht zeigen, sonst verdeckt es die Innenstadt
         filter: [
-          'in',
-          ['get', 'class'],
-          ['literal', ['city', 'town', 'suburb', 'quarter', 'village']],
+          'any',
+          ['in', ['get', 'class'], ['literal', ['town', 'suburb', 'quarter', 'village']]],
+          ['all', ['==', ['get', 'class'], 'city'], ['<', ['zoom'], 11.5]],
         ],
         layout: {
           'text-field': name,

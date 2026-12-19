@@ -82,8 +82,8 @@ export function SearchBar({
   return (
     <div className="topbar">
       <div className={`search ${showList ? 'has-results' : ''}`}>
-        <span className="brand" aria-hidden="true">
-          <img src="/icons/favicon.svg" alt="" width="28" height="28" />
+        <span className="search-icon" aria-hidden="true">
+          <Icon name="search" size={20} />
         </span>
         <label className="visually-hidden" htmlFor={`${listId}-input`}>
           Haltestelle oder Linie suchen
@@ -111,9 +111,21 @@ export function SearchBar({
           aria-controls={listId}
           aria-activedescendant={showList && results[active] ? `${listId}-${active}` : undefined}
         />
-        <span className="search-icon" aria-hidden="true">
-          <Icon name="search" size={20} />
-        </span>
+        {q ? (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Suche leeren"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              setQ('');
+              input.current?.focus();
+            }}
+          >
+            <Icon name="close" size={18} />
+          </button>
+        ) : null}
+        <span className="search-divider" aria-hidden="true" />
         <button
           type="button"
           className={`icon-btn filter-btn ${filterActive ? 'active' : ''}`}
@@ -150,10 +162,10 @@ export function SearchBar({
                   <>
                     <LineBadge line={r.line} />
                     <span className="res-main">
-                      <span>Linie {r.line.name}</span>
-                      <span className="muted">
-                        {r.line.mode === 'tram' ? 'Straßenbahn' : 'Bus'} · auf Karte zeigen
+                      <span className="res-title">
+                        {r.line.mode === 'tram' ? 'Straßenbahn' : 'Bus'} {r.line.name}
                       </span>
+                      <span className="res-sub">Linienverlauf auf der Karte zeigen</span>
                     </span>
                   </>
                 ) : (
@@ -162,7 +174,7 @@ export function SearchBar({
                       H
                     </span>
                     <span className="res-main">
-                      <span>{r.stop.name}</span>
+                      <span className="res-title">{r.stop.name}</span>
                       <span className="res-lines">
                         {r.stop.lines.slice(0, 8).map((l) => (
                           <LineBadge key={l} line={lineMap.get(l)} size="sm" />

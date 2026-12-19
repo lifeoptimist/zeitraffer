@@ -8,8 +8,8 @@
       name="description"
       content="Straßenbahnen und Busse der DVB live auf der Karte von Dresden."
     />
-    <meta name="theme-color" content="#F4F4F1" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#14171C" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#F3F3F0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -23,12 +23,12 @@
       body {
         margin: 0;
         height: 100%;
-        background: #f4f4f1;
+        background: #f3f3f0;
       }
       @media (prefers-color-scheme: dark) {
         html,
         body {
-          background: #14171c;
+          background: #121417;
         }
       }
       #splash {
@@ -52,67 +52,23 @@
         opacity: 0;
         visibility: hidden;
       }
-      #splash .inner {
-        display: grid;
-        justify-items: center;
-        gap: 18px;
-      }
       #splash img {
-        width: 96px;
-        height: 96px;
-        border-radius: 24px;
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
+        width: 88px;
+        height: 88px;
+        border-radius: 20px;
+        animation: splash-in 0.5s ease-out both;
       }
-      #splash .name {
-        font-size: 22px;
-        font-weight: 700;
-        letter-spacing: -0.01em;
-        color: #14171c;
-      }
-      @media (prefers-color-scheme: dark) {
-        #splash .name {
-          color: #f2f3f5;
-        }
-      }
-      #splash .bar {
-        width: 120px;
-        height: 4px;
-        border-radius: 2px;
-        background: rgba(127, 127, 127, 0.25);
-        overflow: hidden;
-      }
-      #splash .bar::after {
-        content: '';
-        display: block;
-        width: 40%;
-        height: 100%;
-        border-radius: 2px;
-        background: #ffd500;
-        animation: splash 1.2s ease-in-out infinite;
-      }
-      @keyframes splash {
-        0% {
-          transform: translateX(-100%);
-        }
-        100% {
-          transform: translateX(250%);
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #splash .bar::after {
-          animation: none;
-          width: 100%;
+      @keyframes splash-in {
+        from {
+          opacity: 0;
+          transform: scale(0.94);
         }
       }
     </style>
   </head>
   <body>
     <div id="splash" role="status" aria-label="Dresden Live wird geladen">
-      <div class="inner">
-        <img src="/icons/icon-192.png" alt="" width="96" height="96" />
-        <div class="name">Dresden Live</div>
-        <div class="bar"></div>
-      </div>
+      <img src="/icons/icon-192.png" alt="" width="88" height="88" />
     </div>
     <div id="root"></div>
     <noscript>Dresden Live benötigt JavaScript.</noscript>

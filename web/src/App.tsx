@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { LineInfo, Meta } from '@dl/shared';
 import { ApiError, api } from './api';
 import { BottomSheet } from './components/BottomSheet';
-import { Icon } from './components/common';
+import { Icon, LineBadge } from './components/common';
 import { FilterSheet } from './components/FilterSheet';
 import { SearchBar } from './components/Search';
 import { StatusBanner } from './components/StatusBanner';
@@ -235,14 +235,10 @@ export function App() {
               onClick={() => setHighlight(null)}
               aria-label="Hervorhebung aufheben"
             >
-              <span
-                className="line-dot"
-                style={{ background: lineMap.get(highlight)?.color }}
-                aria-hidden="true"
-              />
-              Nur Linie {lineMap.get(highlight)?.name}
+              <LineBadge line={lineMap.get(highlight)} size="sm" />
+              Nur diese Linie
               <span aria-hidden="true" className="x">
-                ×
+                <Icon name="close" size={16} />
               </span>
             </button>
           </div>
@@ -267,7 +263,12 @@ export function App() {
       </div>
 
       <div className="fab-stack">
-        <button type="button" className="fab" onClick={locate} aria-label="Mein Standort">
+        <button
+          type="button"
+          className={`fab ${userPos ? 'on' : ''}`}
+          onClick={locate}
+          aria-label="Mein Standort"
+        >
           <Icon name="locate" />
         </button>
       </div>
@@ -275,7 +276,7 @@ export function App() {
       <div className="live-pill" aria-live="off">
         <span className={`live-dot ${live.connection}`} aria-hidden="true" />
         {live.connection === 'open'
-          ? `${live.vehicleCount} Fahrzeuge`
+          ? `${live.vehicleCount} unterwegs`
           : live.connection === 'connecting'
             ? 'Verbinde …'
             : 'Offline'}

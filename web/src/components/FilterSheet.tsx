@@ -1,7 +1,7 @@
 import type { LineInfo, LiveStatus, Mode } from '@dl/shared';
 import { ago } from '../format';
 import { DEFAULT_FILTERS, type Filters } from '../hooks/prefs';
-import { Icon } from './common';
+import { Icon, LineBadge } from './common';
 
 interface Props {
   lines: LineInfo[];
@@ -43,7 +43,7 @@ export function FilterSheet({
     <div className="filter-sheet">
       <header className="sheet-header">
         <div className="sheet-title">
-          <h2>Filter & Ansicht</h2>
+          <h2>Ansicht</h2>
         </div>
       </header>
 
@@ -99,9 +99,8 @@ export function FilterSheet({
                     aria-label={`Linie ${l.name} ${hidden ? 'einblenden' : 'ausblenden'}`}
                     onClick={() => toggleLine(l.id)}
                     disabled={!filters.modes[l.mode]}
-                    style={{ ['--c' as string]: l.color, ['--t' as string]: l.textColor }}
                   >
-                    {l.name}
+                    <LineBadge line={l} />
                   </button>
                   <button
                     type="button"
@@ -126,13 +125,13 @@ export function FilterSheet({
       </div>
 
       <section className="field">
-        <h3 className="section-title">Datenquellen</h3>
+        <h3 className="section-title">Daten</h3>
         <label className="switch-row">
           <span>
-            <strong>TLMS-Funkdaten (experimentell)</strong>
+            <strong>TLMS-Funkdaten</strong>
             <span className="muted block">
-              Zusätzliche Straßenbahn-Positionen aus mitgeschnittenen Funktelegrammen
-              (Community-Projekt tlm.solutions).
+              Experimentell. Genauere Straßenbahn-Positionen aus Funktelegrammen des
+              Community-Projekts tlm.solutions.
               {tlms && status?.tlms
                 ? status.tlms.ok
                   ? ` Verbunden · ${status.tlms.vehicles ?? 0} Fahrzeuge`
@@ -151,27 +150,27 @@ export function FilterSheet({
         <dl className="legend">
           <div>
             <dt>
-              <span className="legend-veh" />
+              <span className="legend-veh">3</span>
             </dt>
-            <dd>Position aus Echtzeit (Fahrplan + aktuelle Verspätung)</dd>
+            <dd>Straßenbahn, Position mit Echtzeit</dd>
           </div>
           <div>
             <dt>
-              <span className="legend-veh schedule" />
+              <span className="legend-veh bus">62</span>
             </dt>
-            <dd>Nur Fahrplan – keine Echtzeit für diese Fahrt (gestrichelt)</dd>
+            <dd>Bus</dd>
           </div>
           <div>
             <dt>
-              <span className="legend-veh tlms" />
+              <span className="legend-veh schedule">3</span>
             </dt>
-            <dd>Position von TLMS (Punkt oben rechts)</dd>
+            <dd>Schraffiert: keine Echtzeit, Position nach Fahrplan</dd>
           </div>
           <div>
             <dt>
-              <span className="legend-veh bus" />
+              <span className="legend-veh tlms">3</span>
             </dt>
-            <dd>Busse sind eckig, Straßenbahnen rund</dd>
+            <dd>Grüner Punkt: Position aus TLMS-Funkdaten</dd>
           </div>
         </dl>
 
@@ -191,6 +190,11 @@ export function FilterSheet({
             </li>
           </ul>
         ) : null}
+        <p className="about">
+          Privates Projekt, nicht von DVB oder VVO. Angaben ohne Gewähr. Fahrplan: DELFI e.V. /
+          gtfs.de · Echtzeit: gtfs.de (CC BY-SA 4.0) · Liniennetz: Landeshauptstadt Dresden · Karte:
+          OpenFreeMap, © OpenStreetMap-Mitwirkende
+        </p>
       </section>
     </div>
   );

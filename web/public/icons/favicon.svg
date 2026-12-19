@@ -1,14 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <title>Dresden Live</title>
   <rect width="512" height="512" rx="112" fill="#FFD500"/>
-  <!-- Strecke mit zwei Haltestellen -->
-  <path d="M96 364 H 290 C 368 364, 348 148, 416 148" fill="none" stroke="#14171C" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="96" cy="364" r="30" fill="#FFD500" stroke="#14171C" stroke-width="18"/>
-  <circle cx="416" cy="148" r="30" fill="#FFD500" stroke="#14171C" stroke-width="18"/>
-  <!-- Fahrzeug mit Richtungsspitze (fährt nach rechts), freigestellt durch gelben Rand -->
-  <g transform="translate(200 364)" stroke="#FFD500" stroke-width="16" stroke-linejoin="round" paint-order="stroke">
-    <path d="M118 0 L 62 -42 L 62 42 Z" fill="#14171C"/>
-    <circle r="64" fill="#14171C"/>
-  </g>
-  <circle cx="200" cy="364" r="24" fill="#FFD500"/>
+  <!-- Strecke -->
+  <path d="M60 404 C 170 404, 190 300, 256 256 S 360 108, 452 108" fill="none" stroke="#111214" stroke-width="34" stroke-linecap="round"/>
+  <!-- Fahrzeug: Linienschild, freigestellt; Pfeil zeigt die Fahrtrichtung -->
+  <rect x="166" y="166" width="180" height="180" rx="38" fill="#111214" stroke="#FFD500" stroke-width="22"/>
+  <path d="M310 202 L 204 248 L 248 262 L 262 306 Z" fill="#FFD500" stroke="#FFD500" stroke-width="10" stroke-linejoin="round"/>
 </svg>

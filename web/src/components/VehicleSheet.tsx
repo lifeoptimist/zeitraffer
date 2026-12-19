@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { LineInfo, VehicleDetail } from '@dl/shared';
 import { api } from '../api';
-import { clock, countdown, delayLong } from '../format';
+import { clock, countdown } from '../format';
 import { useNow } from '../hooks/prefs';
 import { liveStore } from '../live/store';
-import { DelayPill, EmptyState, Icon, LineBadge, Skeleton, SourceChip, sourceText } from './common';
+import { Delay, EmptyState, Icon, LineBadge, Skeleton, SourceLabel, sourceText } from './common';
 
 interface Props {
   id: string;
@@ -47,6 +47,8 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
   const upcoming = detail?.stops.filter((s) => !s.passed) ?? [];
   const ended = !live && detail && upcoming.length === 0;
 
+  const modeName = line?.mode === 'bus' ? 'Bus' : 'Straßenbahn';
+
   return (
     <div className="vehicle-sheet">
       <header className="sheet-header">
@@ -54,17 +56,15 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
         <div className="sheet-title">
           <h2>
             <span className="visually-hidden">
-              {line?.mode === 'bus' ? 'Bus' : 'Straßenbahn'} {line?.name}{' '}
+              {modeName} {line?.name} nach{' '}
             </span>
-            <span className="arrow" aria-hidden="true">
-              →
-            </span>{' '}
             {headsign || '…'}
           </h2>
-          <div className="sheet-sub">
-            <DelayPill delay={delay} />
-            <SourceChip source={source} />
-          </div>
+          <p className="sheet-meta">
+            <span>{modeName}</span>
+            <Delay delay={delay} unknown="nach Fahrplan" />
+            <SourceLabel source={source} />
+          </p>
         </div>
       </header>
 
@@ -81,14 +81,6 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
         </button>
       </div>
 
-      <p className="note">
-        {sourceText(source)}
-        {delay !== null ? ` Aktuell ${delayLong(delay)}.` : ''}
-        {geometry && geometry !== 'exact'
-          ? ' Für einen Teil der Strecke fehlt genaue Geometrie – die Linie ist dort vereinfacht.'
-          : ''}
-      </p>
-
       {error && !detail ? (
         <EmptyState icon="offline" title="Fahrtdetails nicht verfügbar" text={error} />
       ) : !detail ? (
@@ -102,17 +94,16 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
       ) : (
         <>
           <h3 className="section-title">Nächste Halte</h3>
-          <ol className="stop-list">
+          <ol className="stop-list" style={{ ['--lc' as string]: line?.color }}>
             {upcoming.slice(0, 14).map((s, i) => {
               const t = s.predicted ?? s.scheduled;
               const changed = s.predicted !== null && Math.abs(s.predicted - s.scheduled) >= 60_000;
               return (
-                <li key={`${s.stopId}-${i}`} className={`stop-row ${s.skipped ? 'skipped' : ''}`}>
-                  <span
-                    className="stop-line"
-                    style={{ background: line?.color }}
-                    aria-hidden="true"
-                  />
+                <li
+                  key={`${s.stopId}-${i}`}
+                  className={`stop-row ${i === 0 ? 'next' : ''} ${s.skipped ? 'skipped' : ''}`}
+                >
+                  <span className="stop-line" aria-hidden="true" />
                   <button
                     type="button"
                     className="stop-name link"
@@ -122,8 +113,12 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
                     {s.skipped ? <span className="tag">entfällt</span> : null}
                   </button>
                   <span className="stop-time">
-                    <span className="time-main">{clock(t)}</span>
-                    {changed ? <s className="time-old">{clock(s.scheduled)}</s> : null}
+                    <span>
+                      {changed ? <s className="time-old">{clock(s.scheduled)}</s> : null}
+                      <span className={`time-main ${changed ? delayClass(t - s.scheduled) : ''}`}>
+                        {clock(t)}
+                      </span>
+                    </span>
                     <span className="time-rel">{countdown(t, now)}</span>
                   </span>
                 </li>
@@ -132,6 +127,17 @@ export function VehicleSheet({ id, lines, follow, onToggleFollow, onSelectStop }
           </ol>
         </>
       )}
+
+      <p className="footnote">
+        {sourceText(source)}
+        {geometry && geometry !== 'exact'
+          ? ' Auf einem Teil der Strecke ist der Verlauf vereinfacht dargestellt.'
+          : ''}
+      </p>
     </div>
   );
+}
+
+function delayClass(ms: number): string {
+  return ms >= 120_000 ? 'tone-late' : ms <= -60_000 ? 'tone-early' : '';
 }
