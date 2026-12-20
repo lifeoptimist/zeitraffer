@@ -29,7 +29,15 @@ export interface OsmJson {
 export interface OsmRail {
   fetchedAt: number;
   lines: LineFeature[];
+  /**
+   * Streckengleise (route=tracks) ab Dresden Hbf. Ersatz, wo einer S-Bahn-
+   * Relation Abschnitte fehlen (z. B. S3 zwischen Hbf und Plauen).
+   */
+  tracks?: LineFeature[];
 }
+
+/** Linienname, unter dem die Streckengleise im Netz geführt werden */
+export const TRACKS_LINE = '*';
 
 /** "S 1" → "S1"; null, wenn es keine der gewünschten Linien ist */
 export function sbahnRef(ref: string | undefined): string | null {
@@ -46,6 +54,13 @@ export function findSbahnRelations(map: OsmJson): { id: number; line: string }[]
     if (line && /Oberelbe/.test(e.tags.network ?? '')) out.push({ id: e.id, line });
   }
   return out;
+}
+
+/** IDs der Streckenrelationen (route=tracks) aus einer /map-Antwort */
+export function findTrackRelations(map: OsmJson): number[] {
+  return (map.elements ?? [])
+    .filter((e) => e.type === 'relation' && e.tags?.route === 'tracks')
+    .map((e) => e.id);
 }
 
 /** Gleise einer Relation (Antwort von /relation/{id}/full) als Linienstück */

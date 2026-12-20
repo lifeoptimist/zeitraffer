@@ -12,7 +12,9 @@ import {
   type OsmRail,
   bboxAround,
   findLineRelations,
+  TRACKS_LINE,
   findSbahnRelations,
+  findTrackRelations,
   parseRelationFull,
 } from '../geo/osmRail.js';
 import { errMsg, fetchJson } from '../util/http.js';
@@ -24,7 +26,8 @@ export async function loadOsmRail(dataDir = config.dataDir): Promise<OsmRail | n
   try {
     const s = await stat(file);
     cached = JSON.parse(await readFile(file, 'utf8')) as OsmRail;
-    if (Date.now() - s.mtimeMs < config.ogcMaxAgeMs) return cached;
+    // ältere Caches ohne Streckengleise neu laden
+    if (cached.tracks && Date.now() - s.mtimeMs < config.ogcMaxAgeMs) return cached;
   } catch {
     /* kein Cache */
   }
@@ -38,8 +41,14 @@ export async function loadOsmRail(dataDir = config.dataDir): Promise<OsmRail | n
       const f = parseRelationFull(full, r.id, r.line);
       if (f) result.lines.push(f);
     }
+    result.tracks = [];
+    for (const id of findTrackRelations(map)) {
+      const full = await fetchJson<OsmJson>(`${config.osmApi}/relation/${id}/full.json`);
+      const f = parseRelationFull(full, id, TRACKS_LINE);
+      if (f) result.tracks.push(f);
+    }
     log.info(
-      `OSM: ${result.lines.length} S-Bahn-Relationen (${[...new Set(rels.map((r) => r.line))].join(', ')})`,
+      `OSM: ${result.tracks.length} Streckenrelationen, ${result.lines.length} S-Bahn-Relationen (${[...new Set(rels.map((r) => r.line))].join(', ')})`,
     );
     await writeFile(file, JSON.stringify(result));
     return result;

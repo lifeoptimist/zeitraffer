@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { findSbahnRelations, parseRelationFull, sbahnRef } from '../src/geo/osmRail.js';
+import {
+  findSbahnRelations,
+  findTrackRelations,
+  parseRelationFull,
+  sbahnRef,
+} from '../src/geo/osmRail.js';
 
 describe('S-Bahn-Gleise aus OpenStreetMap', () => {
   it('erkennt nur S1/S2/S3/S8 des VVO', () => {
@@ -28,6 +33,15 @@ describe('S-Bahn-Gleise aus OpenStreetMap', () => {
       ],
     });
     expect(rels).toEqual([{ id: 1, line: 'S1' }]);
+    // Streckengleise (route=tracks) dienen als Ersatz für Lücken
+    expect(
+      findTrackRelations({
+        elements: [
+          { type: 'relation', id: 7, tags: { route: 'tracks', ref: '6258' } },
+          { type: 'relation', id: 8, tags: { route: 'train', ref: 'RE 3' } },
+        ],
+      }),
+    ).toEqual([7]);
   });
 
   it('übernimmt die Gleis-Ways und lässt Bahnsteige weg', () => {

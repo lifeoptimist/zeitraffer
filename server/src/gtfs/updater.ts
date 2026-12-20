@@ -14,6 +14,13 @@ import { loadOgcLines } from './ogc.js';
 import { type LineSample, loadOsmLines, loadOsmRail } from './osm.js';
 import { DatabaseSync } from '../util/sqlite.js';
 
+/**
+ * Version der Aufbau-Logik. Erhöhen, wenn sich ändert, wie Verläufe oder
+ * Tabellen entstehen: Dann wird auch bei unverändertem Fahrplan neu gebaut
+ * (sonst behält z. B. der nächtliche Pages-Lauf eine alte Datenbank).
+ */
+export const BUILD_LOGIC = 2;
+
 export const paths = {
   zip: () => path.join(config.dataDir, 'gtfs.zip'),
   rvZip: () => path.join(config.dataDir, 'gtfs-rv.zip'),
@@ -89,7 +96,8 @@ async function doUpdate({ force = false }: { force?: boolean }): Promise<UpdateR
   const key = (v: Validators | undefined) => v?.etag ?? v?.lastModified ?? '';
   // Verläufe aus OSM (Straßenbahn/Bus): Halte der Linien aus dem vorhandenen Auszug
   let osmLines = config.osmLines && haveDb ? await loadOsmLines(lineSamples(paths.db())) : null;
-  const sourceOf = () => `${key(meta)}|${rvZip ? key(meta.rv) : '-'}|${osmLines?.fetchedAt ?? '-'}`;
+  const sourceOf = () =>
+    `v${BUILD_LOGIC}|${key(meta)}|${rvZip ? key(meta.rv) : '-'}|${osmLines?.fetchedAt ?? '-'}`;
   const source = sourceOf();
   const needsBuild = force || changed || !haveDb || meta.builtFrom !== source;
   if (!needsBuild) {

@@ -304,10 +304,15 @@ Abfahrtstafel. Die Kalender-IDs bedeuten in beiden Archiven Verschiedenes und be
 Präfix. Die Gleise stammen aus den OpenStreetMap-Linienrelationen (`route=train`, je Linie und
 Richtung eine). Dafür werden die offizielle OSM-API (Ausschnitt um Dresden Hbf, dann je Relation
 `/full`) höchstens wöchentlich abgefragt. Weil OSM jede Richtung als eigenes Gleis führt, bekommt
-jede Relation ein eigenes Netz, und je Abschnitt gewinnt der kürzeste Weg. Abdeckung: 99,6 % der
-S-Bahn-Abschnitte folgen den Gleisen. Die übrigen 8 Abschnitte (S3 zwischen Dresden-Plauen und Hbf)
-fehlen in der OSM-Relation und sind als „angenähert“ markiert. Den Echtzeit-Feed nutzt die S-Bahn
-mit, ohne zusätzlichen Abruf.
+jede Relation ein eigenes Netz, und je Abschnitt gewinnt der kürzeste Weg. Wo einer Linienrelation
+Gleise fehlen (z. B. S3 zwischen Dresden-Plauen und Hbf), springen die Streckenrelationen
+(`route=tracks`, etwa 6258 Dresden–Werdau) ein, die ebenfalls am Hbf beginnen. Damit folgen alle
+S-Bahn-Abschnitte den Gleisen; ein Abschnitt ohne Gleisweg würde als „angenähert“ markiert. Den
+Echtzeit-Feed nutzt die S-Bahn mit, ohne zusätzlichen Abruf.
+
+Die Datenbank wird neu gebaut, wenn sich ein Archiv, die OSM-Daten oder die Aufbau-Logik ändert
+(`BUILD_LOGIC` in `server/src/gtfs/updater.ts`). Sonst behielte der nächtliche Pages-Lauf bei
+unverändertem Fahrplan eine alte Datenbank mit veralteten Verläufen.
 
 **Handy-Version.** `npm run export` schreibt den Fahrplan in ein kompaktes JSON-Format
 (`server/src/core/modelData.ts`: Koordinaten und Zeiten als Ganzzahl-Deltas, 6 MB roh, 0,4 MB
@@ -341,7 +346,7 @@ WCAG-Kontrast gewählt.
 | Echtzeit (GTFS-RT TripUpdates) | [gtfs.de](https://gtfs.de/de/realtime/) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/); VVO-Anteil DL-DE->BY-2.0 |
 | Liniennetz und Steige | [Landeshauptstadt Dresden, OGC API](https://kommisdd.dresden.de/net4/public/ogcapi/) (Themenstadtplan) | Öffentlicher Dienst der Landeshauptstadt Dresden; die API nennt keine Lizenz (Stand 12/2026, siehe unten). Namensnennung „Landeshauptstadt Dresden“ |
 | S-Bahn-Fahrplan (GTFS, Regionalverkehr) | [DELFI e.V.](https://www.delfi.de) über [gtfs.de](https://gtfs.de) (`rv_free`) | wie Soll-Fahrplan: DL-DE->BY-2.0; Namensnennung „DELFI e.V. / gtfs.de“ |
-| S-Bahn-Gleise, Straßenbahn- und Busverläufe im öffentlichen Export | [OpenStreetMap](https://www.openstreetmap.org), Linienrelationen (`route=train/tram/bus`, Betreiber DVB/VVO/Oberelbe) über die offizielle API | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Abgeleitete Gleisverläufe im Export stehen ebenfalls unter ODbL |
+| S-Bahn-Gleise, Straßenbahn- und Busverläufe im öffentlichen Export | [OpenStreetMap](https://www.openstreetmap.org), Linien- und Streckenrelationen (`route=train/tracks/tram/bus`, Betreiber DVB/VVO/Oberelbe) über die offizielle API | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/). Abgeleitete Gleisverläufe im Export stehen ebenfalls unter ODbL |
 | Kartenkacheln | [OpenFreeMap](https://openfreemap.org), [OpenMapTiles](https://openmaptiles.org) | Kartendaten © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/) |
 | TLMS (optional, standardmäßig aus; Server und Handy-Version) | [tlm.solutions](https://tlm.solutions), Community-Projekt | Lizenz nicht angegeben; nur privat nutzen, vor Weitergabe beim Projekt nachfragen. Wird nur angezeigt, nicht weitergegeben |
 | Störungshinweise | im Echtzeit-Feed von gtfs.de (Service Alerts) | wie Echtzeit: CC BY-SA 4.0 |

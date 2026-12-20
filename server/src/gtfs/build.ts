@@ -28,7 +28,7 @@ import {
   textColorFor,
 } from './dvb.js';
 import { type OgcLines, platformMatcher } from '../geo/cityNet.js';
-import { type OsmLines, type OsmRail, sbahnRef } from '../geo/osmRail.js';
+import { type OsmLines, type OsmRail, TRACKS_LINE, sbahnRef } from '../geo/osmRail.js';
 import { ZipReader } from './zip.js';
 
 type Row = Record<string, string>;
@@ -301,6 +301,10 @@ export async function buildDatabase(
     } else if (src.rvZip) {
       log.warn('Keine OSM-Gleise verfügbar – S-Bahn als Luftlinie');
     }
+    // Streckengleise als Ersatz für Lücken in den Linienrelationen
+    const trackNets = (osm?.tracks ?? []).map(
+      (f) => new Network([f], { snap: 1, joinDangling: 30 }),
+    );
     // Straßenbahn/Bus: OSM-Relationen füllen Lücken im Netz der Stadt
     const streetNets = new Map<string, Network[]>();
     for (const f of osmLines?.lines ?? []) {
@@ -406,7 +410,10 @@ export async function buildDatabase(
       const r = routes.get(p.route)!;
       const router =
         r.mode === 'sbahn'
-          ? multiNetworkRouter(railNets.get(r.name) ?? [], r.name, cache, 150)
+          ? chainRouters(
+              multiNetworkRouter(railNets.get(r.name) ?? [], r.name, cache, 150),
+              multiNetworkRouter(trackNets, TRACKS_LINE, cache, 200),
+            )
           : chainRouters(
               networkRouter(nets[r.mode], r.name, cache),
               multiNetworkRouter(streetNets.get(r.name) ?? [], r.name, cache),
